@@ -139,9 +139,12 @@ namespace UnboxIt
             crate.SetCarriedState(false);
             if (crate.Body != null)
             {
+                if (!crate.Body.isKinematic)
+                {
+                    crate.Body.linearVelocity = Vector3.zero;
+                    crate.Body.angularVelocity = Vector3.zero;
+                }
                 crate.Body.isKinematic = true;
-                crate.Body.linearVelocity = Vector3.zero;
-                crate.Body.angularVelocity = Vector3.zero;
             }
             crate.transform.SetPositionAndRotation(transform.position + new Vector3(0.45f, 1.25f, 0f), Quaternion.identity);
             ProceduralAsmrAudio.Instance?.PlayAtPoint(AsmrSoundId.CompactorCrush, transform.position, 0.65f, 1.15f, 1.28f);

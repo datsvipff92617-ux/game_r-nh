@@ -1009,9 +1009,10 @@ namespace UnboxIt
         }
 
         /// <summary>
-        /// Tìm 1 ô hộp lộ mặt trong phân khu cột riêng (minCol..maxCol) và chưa bị Robot khác giữ chỗ!
+        /// Tìm 1 ô hộp lộ mặt ở hàng nông nhất (front-to-back) trong phân khu cột riêng (minCol..maxCol),
+        /// chưa bị Robot khác giữ chỗ, giúp đội Robot đào khoang rộng rãi không tạo hẻm kẹt!
         /// </summary>
-        public bool TryFindFrontCellInSector(int minCol, int maxCol, HashSet<int> reservedCols, out int col, out int row, out int tier, out Vector3 worldPos)
+        public bool TryFindFrontCellInSector(int minCol, int maxCol, HashSet<int> reservedCols, out int col, out int row, out int tier, out Vector3 worldPos, int skipCol = -1)
         {
             col = 0; row = 0; tier = 0; worldPos = Vector3.zero;
             if (_columnHeights == null || _virtualCrateCount <= 0) return false;
@@ -1019,44 +1020,60 @@ namespace UnboxIt
             int cMin = Mathf.Clamp(minCol, 1, Cols - 2);
             int cMax = Mathf.Clamp(maxCol, cMin, Cols - 2);
 
-            // Thử trong phân khu riêng trước (tránh 100% việc nhiều Robot chụm vào cùng 1 chỗ!)
-            for (int attempt = 0; attempt < 24; attempt++)
+            if (TryPickShallowestColumnInRange(cMin, cMax, reservedCols, skipCol, out col, out row, out tier, out worldPos))
             {
-                int c = Random.Range(cMin, cMax + 1);
-                if (reservedCols != null && reservedCols.Contains(c)) continue;
-                for (int r = 0; r < Rows; r++)
-                {
-                    int h = _columnHeights[ColIdx(c, r)];
-                    if (h > 0)
-                    {
-                        col = c;
-                        row = r;
-                        tier = Random.Range(0, Mathf.Min(h, 2));
-                        worldPos = GetCellWorldCenter(c, r, tier);
-                        return true;
-                    }
-                }
+                return true;
             }
 
             // Fallback toàn tường nếu phân khu riêng đã đào hết
-            for (int attempt = 0; attempt < 30; attempt++)
+            return TryPickShallowestColumnInRange(1, Cols - 2, reservedCols, skipCol, out col, out row, out tier, out worldPos);
+        }
+
+        private bool TryPickShallowestColumnInRange(int cMin, int cMax, HashSet<int> reservedCols, int skipCol, out int col, out int row, out int tier, out Vector3 worldPos)
+        {
+            col = 0; row = 0; tier = 0; worldPos = Vector3.zero;
+            int bestRow = int.MaxValue;
+            int chosenCol = -1;
+            int chosenHeight = 0;
+            int tieCount = 0;
+
+            for (int c = cMin; c <= cMax; c++)
             {
-                int c = Random.Range(1, Cols - 1);
+                if (c == skipCol) continue;
                 if (reservedCols != null && reservedCols.Contains(c)) continue;
+
                 for (int r = 0; r < Rows; r++)
                 {
                     int h = _columnHeights[ColIdx(c, r)];
-                    if (h > 0)
+                    if (h <= 0) continue;
+
+                    if (r < bestRow)
                     {
-                        col = c;
-                        row = r;
-                        tier = Random.Range(0, Mathf.Min(h, 2));
-                        worldPos = GetCellWorldCenter(c, r, tier);
-                        return true;
+                        bestRow = r;
+                        chosenCol = c;
+                        chosenHeight = h;
+                        tieCount = 1;
                     }
+                    else if (r == bestRow)
+                    {
+                        tieCount++;
+                        if (Random.Range(0, tieCount) == 0)
+                        {
+                            chosenCol = c;
+                            chosenHeight = h;
+                        }
+                    }
+                    break;
                 }
             }
-            return false;
+
+            if (chosenCol < 0) return false;
+
+            col = chosenCol;
+            row = bestRow;
+            tier = Random.Range(0, Mathf.Min(chosenHeight, 2));
+            worldPos = GetCellWorldCenter(col, row, tier);
+            return true;
         }
 
         public bool TryFindFrontCellForRobot(int preferredColOffset, out int col, out int row, out int tier, out Vector3 worldPos)
@@ -1065,7 +1082,7 @@ namespace UnboxIt
             return TryFindFrontCellInSector(center - 6, center + 6, null, out col, out row, out tier, out worldPos);
         }
 
-        public UnboxingCrate FindLooseCrateForRobot(Vector3 fromPos, bool wantEmptyShell, HashSet<UnboxingCrate> reservedCrates = null)
+        public UnboxingCrate FindLooseCrateForRobot(Vector3 fromPos, bool wantEmptyShell, HashSet<UnboxingCrate> reservedCrates = null, UnboxingCrate skipCrate = null)
         {
             List<UnboxingCrate> list = wantEmptyShell ? _emptyOpenedCrates : _unopenedCrates;
             UnboxingCrate best = null;
@@ -1074,11 +1091,11 @@ namespace UnboxIt
             for (int i = 0; i < list.Count; i++)
             {
                 UnboxingCrate c = list[i];
-                if (c == null || c.IsDestroyedOrConsumed || c.IsBeingCarried || c.IsMountedOnWorkbench || c.IsBombArmed) continue;
+                if (c == null || c == skipCrate || c.IsDestroyedOrConsumed || c.IsBeingCarried || c.IsMountedOnWorkbench || c.IsBombArmed) continue;
                 if (reservedCrates != null && reservedCrates.Contains(c)) continue;
                 if (wantEmptyShell && !c.IsEmptyReadyToDiscard) continue;
                 if (!wantEmptyShell && c.IsFlapsOpen) continue;
-                if (c.transform.position.y > 2.2f) continue;
+                if (c.transform.position.y > 1.85f) continue;
 
                 float sq = (c.transform.position - fromPos).sqrMagnitude;
                 if (sq < bestSqr)

@@ -564,9 +564,12 @@ namespace UnboxIt
             transform.SetPositionAndRotation(worldPos, worldRot);
             if (Body != null)
             {
+                if (!Body.isKinematic)
+                {
+                    Body.linearVelocity = Vector3.zero;
+                    Body.angularVelocity = Vector3.zero;
+                }
                 Body.isKinematic = true;
-                Body.linearVelocity = Vector3.zero;
-                Body.angularVelocity = Vector3.zero;
             }
             Physics.SyncTransforms();
         }
