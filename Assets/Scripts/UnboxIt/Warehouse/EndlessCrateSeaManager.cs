@@ -1060,6 +1060,86 @@ namespace UnboxIt
             return best;
         }
 
+        /// <summary>
+        /// Giải va chạm hình tròn 2D (O(1)) giữa Robot Trợ Lý và toàn bộ Biển 30.000 Hộp Ảo:
+        /// Bảo đảm tuyệt đối không có con Robot nào xuyên qua bất kỳ cột hộp nào ở mọi vị trí trong kho!
+        /// </summary>
+        public bool ResolveCircleAgainstVirtualSea(ref Vector3 worldPos, float radius)
+        {
+            if (_columnHeights == null || _virtualCrateCount <= 0) return false;
+
+            float minX = OriginX - radius;
+            float maxX = OriginX + Cols * CellW + radius;
+            float minZ = OriginZ - radius;
+            float maxZ = OriginZ + Rows * CellD + radius;
+            if (worldPos.x < minX || worldPos.x > maxX || worldPos.z < minZ || worldPos.z > maxZ) return false;
+
+            int cMin = Mathf.Clamp(Mathf.FloorToInt((worldPos.x - radius - OriginX) / CellW), 0, Cols - 1);
+            int cMax = Mathf.Clamp(Mathf.FloorToInt((worldPos.x + radius - OriginX) / CellW), 0, Cols - 1);
+            int rMin = Mathf.Clamp(Mathf.FloorToInt((worldPos.z - radius - OriginZ) / CellD), 0, Rows - 1);
+            int rMax = Mathf.Clamp(Mathf.FloorToInt((worldPos.z + radius - OriginZ) / CellD), 0, Rows - 1);
+
+            bool pushed = false;
+            float rSqr = radius * radius;
+
+            for (int r = rMin; r <= rMax; r++)
+            {
+                float cellMinZ = OriginZ + r * CellD;
+                float cellMaxZ = cellMinZ + CellD;
+                for (int c = cMin; c <= cMax; c++)
+                {
+                    if (_columnHeights[ColIdx(c, r)] <= 0) continue;
+
+                    float cellMinX = OriginX + c * CellW;
+                    float cellMaxX = cellMinX + CellW;
+
+                    float closestX = Mathf.Clamp(worldPos.x, cellMinX, cellMaxX);
+                    float closestZ = Mathf.Clamp(worldPos.z, cellMinZ, cellMaxZ);
+                    float dx = worldPos.x - closestX;
+                    float dz = worldPos.z - closestZ;
+                    float distSqr = dx * dx + dz * dz;
+
+                    if (distSqr < rSqr)
+                    {
+                        pushed = true;
+                        if (distSqr > 1e-6f)
+                        {
+                            float dist = Mathf.Sqrt(distSqr);
+                            float overlap = radius - dist;
+                            worldPos.x += (dx / dist) * overlap;
+                            worldPos.z += (dz / dist) * overlap;
+                        }
+                        else
+                        {
+                            // Tâm robot nằm lọt bên trong ô -> đẩy ra cạnh gần nhất
+                            float pushLeft = Mathf.Abs(worldPos.x - cellMinX) + radius;
+                            float pushRight = Mathf.Abs(cellMaxX - worldPos.x) + radius;
+                            float pushFront = Mathf.Abs(worldPos.z - cellMinZ) + radius;
+                            float pushBack = Mathf.Abs(cellMaxZ - worldPos.z) + radius;
+
+                            float best = pushFront;
+                            int side = 0; // 0:front(-Z), 1:back(+Z), 2:left(-X), 3:right(+X)
+                            if (pushBack < best) { best = pushBack; side = 1; }
+                            if (pushLeft < best) { best = pushLeft; side = 2; }
+                            if (pushRight < best) { side = 3; }
+
+                            if (side == 0) worldPos.z = cellMinZ - radius;
+                            else if (side == 1) worldPos.z = cellMaxZ + radius;
+                            else if (side == 2) worldPos.x = cellMinX - radius;
+                            else worldPos.x = cellMaxX + radius;
+                        }
+                    }
+                }
+            }
+            return pushed;
+        }
+
+        public bool IsPointBlockedByVirtualSea(Vector3 worldPos, float radius)
+        {
+            Vector3 probe = worldPos;
+            return ResolveCircleAgainstVirtualSea(ref probe, radius);
+        }
+
         public void SpawnCrateMimic(Vector3 worldPos)
         {
             if (_activeMimics.Count >= 4) return;

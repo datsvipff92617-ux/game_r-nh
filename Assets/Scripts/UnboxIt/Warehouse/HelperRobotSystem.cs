@@ -10,8 +10,8 @@ namespace UnboxIt
     }
 
     /// <summary>
-    /// Quản lý ĐỘI ROBOT TRỢ LÝ TỰ ĐỘNG trong kho:
-    /// - CarrierBot (Robot Bốc Vác vàng): tự chạy ra biển 120.000 hộp rút hộp (làm đổ chồng thật!),
+    /// Quản lý ĐỘI ROBOT TRỢ LÝ TỰ ĐỘNG trong kho (vật lý va chạm thật 100%, KHÔNG đi xuyên hộp/máy!):
+    /// - CarrierBot (Robot Bốc Vác vàng): tự chạy ra biển 30.000 hộp rút hộp (làm đổ chồng thật!),
     ///   chở vào Máy Tự Động Bóc hoặc thả lên Băng Chuyền bạn đặt, và tự dọn vỏ hộp/băng dính rác sang Máy Ép!
     /// - UnboxerBot (Robot Bóc Hộp xanh ngọc): tự rút & dùng tia laser bóc hộp kiếm tiền hộ bạn,
     ///   và HÚ CÒI + BẮN CỘT SÁNG VÀNG LÊN TRỜI ngay khi bóc trúng CHIẾC CHÌA KHÓA VÀNG!
@@ -70,9 +70,9 @@ namespace UnboxIt
                 GameObject botObj = new GameObject($"{role}_{idx + 1}");
                 botObj.transform.SetParent(transform, false);
 
-                float xOff = (role == HelperRobotRole.CarrierBot ? -1.4f : 1.4f) + (idx - 1) * 1.45f;
-                float zOff = role == HelperRobotRole.CarrierBot ? 0f : -1.8f;
-                botObj.transform.position = GameBalanceConfig.HelperBotDockPosition + new Vector3(xOff, 0f, zOff);
+                float xOff = (role == HelperRobotRole.CarrierBot ? -1.4f : 1.4f) + (idx - 1) * 1.65f;
+                float zOff = role == HelperRobotRole.CarrierBot ? 0f : -2.1f;
+                botObj.transform.position = GameBalanceConfig.HelperBotDockPosition + new Vector3(xOff, 0.04f, zOff);
 
                 AutonomousHelperRobot bot = botObj.AddComponent<AutonomousHelperRobot>();
                 bot.Initialize(role, idx, targetCount);
@@ -86,6 +86,8 @@ namespace UnboxIt
         }
     }
 
+    [RequireComponent(typeof(Rigidbody))]
+    [RequireComponent(typeof(CapsuleCollider))]
     public class AutonomousHelperRobot : MonoBehaviour
     {
         private enum BotState
@@ -101,10 +103,19 @@ namespace UnboxIt
             FoundKeyCelebration
         }
 
+        private const float BotRadius = 0.56f;
+        private const float BotHeight = 1.48f;
+        private const float FrontAisleZ = GameBalanceConfig.MegaSeaStartZ - 1.55f;
+        private static readonly float[] AvoidAngles = { 0f, 38f, -38f, 74f, -74f, 112f, -112f };
+
         private HelperRobotRole _role;
         private int _slotIndex;
         private int _level;
         private BotState _state = BotState.IdleAtDock;
+
+        private Rigidbody _rb;
+        private CapsuleCollider _botCollider;
+        private readonly RaycastHit[] _steerHits = new RaycastHit[10];
 
         private Transform _headPivot;
         private Transform _forkOrArmsPivot;
@@ -120,23 +131,61 @@ namespace UnboxIt
         private Vector3 _targetMovePos;
         private UnboxingCrate _targetCrate;
         private UnboxingCrate _carriedCrate;
+        private Collider _ignoredCarriedCollider;
         private PeeledWasteStrip _targetStrip;
+
+        private bool _hasMoveGoal;
+        private Vector3 _currentMoveGoal;
+        private float _desiredMoveSpeed;
         private float _stateTimer;
         private float _retargetCooldown;
+        private float _stuckTimer;
+        private Vector3 _lastProgressCheckPos;
+        private float _avoidSideBias = 1f;
 
         public void Initialize(HelperRobotRole role, int slotIndex, int level)
         {
             _role = role;
             _slotIndex = slotIndex;
             _level = Mathf.Max(1, level);
+            _avoidSideBias = (slotIndex % 2 == 0) ? 1f : -1f;
+
+            SetupPhysicsBody();
             BuildRobotVisual();
             RefreshLabel();
+            _lastProgressCheckPos = transform.position;
         }
 
         public void SetUpgradeLevel(int level)
         {
             _level = Mathf.Max(1, level);
             RefreshLabel();
+        }
+
+        private void SetupPhysicsBody()
+        {
+            _rb = GetComponent<Rigidbody>();
+            _botCollider = GetComponent<CapsuleCollider>();
+
+            _botCollider.radius = BotRadius;
+            _botCollider.height = BotHeight;
+            _botCollider.center = new Vector3(0f, BotHeight * 0.5f, 0f);
+            _botCollider.sharedMaterial = new PhysicsMaterial("HelperBotLowFriction")
+            {
+                dynamicFriction = 0.05f,
+                staticFriction = 0.05f,
+                bounciness = 0f,
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Minimum
+            };
+
+            _rb.mass = 48f;
+            _rb.linearDamping = 2.0f;
+            _rb.angularDamping = 6.0f;
+            _rb.useGravity = true;
+            _rb.interpolation = RigidbodyInterpolation.Interpolate;
+            _rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+            _rb.constraints = RigidbodyConstraints.FreezeRotation;
         }
 
         private void BuildRobotVisual()
@@ -150,17 +199,14 @@ namespace UnboxIt
                 ? ProceduralMaterialLibrary.GetSolid("ToolCyanGlow", new Color(0.20f, 0.92f, 1.0f), 0.9f, 0f, new Color(0.35f, 1.85f, 2.30f))
                 : ProceduralMaterialLibrary.GetSolid("KeyGoldPBR", new Color(1.0f, 0.84f, 0.20f), 0.88f, 0.94f, new Color(0.95f, 0.68f, 0.10f));
 
-            // Khung gầm & 2 bánh xe trụ lăn thật
             ProceduralMeshFactory.CreateBeveledBox("ChassisBase", new Vector3(0f, 0.34f, 0f), new Vector3(0.88f, 0.32f, 0.96f), darkSteel, transform);
             GameObject wl = ProceduralMeshFactory.CreateCylinder("WheelL", new Vector3(-0.48f, 0.22f, 0f), new Vector3(0.44f, 0.14f, 0.44f), darkSteel, transform, Quaternion.Euler(0f, 0f, 90f));
             GameObject wr = ProceduralMeshFactory.CreateCylinder("WheelR", new Vector3(0.48f, 0.22f, 0f), new Vector3(0.44f, 0.14f, 0.44f), darkSteel, transform, Quaternion.Euler(0f, 0f, 90f));
             _wheelL = wl.transform;
             _wheelR = wr.transform;
 
-            // Thân giáp Robot
             ProceduralMeshFactory.CreateBeveledBox("TorsoShell", new Vector3(0f, 0.78f, -0.04f), new Vector3(0.76f, 0.62f, 0.76f), bodyMat, transform);
 
-            // Đầu cảm biến xoay quan sát
             GameObject head = new GameObject("BotHeadPivot");
             head.transform.SetParent(transform, false);
             head.transform.localPosition = new Vector3(0f, 1.24f, 0f);
@@ -168,7 +214,6 @@ namespace UnboxIt
             ProceduralMeshFactory.CreateBeveledBox("VisorEye", new Vector3(0f, 0.02f, 0.22f), new Vector3(0.32f, 0.10f, 0.06f), eyeGlow, head.transform);
             _headPivot = head.transform;
 
-            // Càng nâng (CarrierBot) HOẶC Cặp tay dao laser cắt băng dính (UnboxerBot)
             GameObject arms = new GameObject("BotArmsPivot");
             arms.transform.SetParent(transform, false);
             arms.transform.localPosition = new Vector3(0f, 0.62f, 0.42f);
@@ -189,14 +234,13 @@ namespace UnboxIt
                 _laserBeamVisual.SetActive(false);
             }
 
-            // Cột sáng vàng bắn thẳng lên trần khi Robot Bóc Hộp tìm ra Chiếc Chìa Khóa Vàng!
             _keyBeaconBeam = ProceduralMeshFactory.CreateCylinder("RobotKeyFoundBeacon", new Vector3(0f, 8.0f, 0f), new Vector3(0.42f, 16.0f, 0.42f),
                 ProceduralMaterialLibrary.GetXRayOverlayMaterial(false, true), transform);
             _keyBeaconBeam.SetActive(false);
 
             GameObject lblObj = new GameObject("BotLabel");
             lblObj.transform.SetParent(transform, false);
-            lblObj.transform.localPosition = new Vector3(0f, 1.72f, 0f);
+            lblObj.transform.localPosition = new Vector3(0f, 1.78f, 0f);
             _overheadLabel = lblObj.AddComponent<TextMesh>();
             _overheadLabel.fontSize = 26;
             _overheadLabel.characterSize = 0.048f;
@@ -210,8 +254,31 @@ namespace UnboxIt
             ReleaseCarriedCrateIfAny();
         }
 
+        private void AttachCarriedCrate(UnboxingCrate crate)
+        {
+            ReleaseCarriedCrateIfAny();
+            _carriedCrate = crate;
+            if (crate == null) return;
+
+            crate.SetCarriedState(true);
+            if (crate.Body != null) crate.Body.isKinematic = true;
+
+            Collider crateCol = crate.GetComponent<Collider>();
+            if (_botCollider != null && crateCol != null)
+            {
+                Physics.IgnoreCollision(_botCollider, crateCol, true);
+                _ignoredCarriedCollider = crateCol;
+            }
+        }
+
         private void ReleaseCarriedCrateIfAny()
         {
+            if (_botCollider != null && _ignoredCarriedCollider != null)
+            {
+                Physics.IgnoreCollision(_botCollider, _ignoredCarriedCollider, false);
+            }
+            _ignoredCarriedCollider = null;
+
             if (_carriedCrate != null && !_carriedCrate.IsDestroyedOrConsumed)
             {
                 _carriedCrate.SetCarriedState(false);
@@ -227,60 +294,59 @@ namespace UnboxIt
         private void Update()
         {
             UnboxItGameManager gm = UnboxItGameManager.Instance;
-            if (gm == null || gm.Phase != GamePhase.Playing) return;
+            if (gm == null || gm.Phase != GamePhase.Playing)
+            {
+                _hasMoveGoal = false;
+                return;
+            }
 
             float dt = Time.deltaTime;
             if (_retargetCooldown > 0f) _retargetCooldown -= dt;
 
-            // Quay nhãn hướng về phía người chơi cho dễ đọc
             if (_overheadLabel != null && gm.PlayerFps != null && gm.PlayerFps.PlayerCamera != null)
             {
                 Vector3 toCam = gm.PlayerFps.PlayerCamera.transform.position - _overheadLabel.transform.position;
                 toCam.y = 0f;
                 if (toCam.sqrMagnitude > 0.01f)
-                {
                     _overheadLabel.transform.rotation = Quaternion.LookRotation(-toCam.normalized, Vector3.up);
-                }
             }
 
-            // Giữ hộp đang kẹp trên càng nâng đi mượt theo Robot
             if (_carriedCrate != null)
             {
                 if (_carriedCrate.IsDestroyedOrConsumed)
                 {
-                    _carriedCrate = null;
+                    ReleaseCarriedCrateIfAny();
                 }
                 else
                 {
-                    Vector3 holdPos = transform.position + transform.forward * 0.95f + Vector3.up * 0.92f;
+                    Vector3 holdPos = transform.position + transform.forward * 0.92f + Vector3.up * 1.12f;
                     _carriedCrate.transform.SetPositionAndRotation(holdPos, transform.rotation);
                 }
             }
 
-            // Chờ người chơi nhấn Nút Đỏ kéo Rèm Sắt lên trước khi xuất kích vào biển 120.000 hộp!
+            // Chờ người chơi nhấn Nút Đỏ kéo Rèm Sắt lên trước khi xuất kích vào biển 30.000 hộp!
             if (gm.ShutterGate != null && !gm.ShutterGate.IsRevealed)
             {
+                _hasMoveGoal = false;
                 if (_headPivot != null) _headPivot.localRotation = Quaternion.Euler(0f, Mathf.Sin(Time.time * 1.8f + _slotIndex) * 28f, 0f);
                 return;
             }
 
             float moveSpeed = GameBalanceConfig.HelperBotSpeedByLevel[Mathf.Clamp(_level, 1, GameBalanceConfig.HelperBotSpeedByLevel.Length - 1)];
+            _hasMoveGoal = false;
 
             switch (_state)
             {
                 case BotState.IdleAtDock:
                 {
-                    if (_retargetCooldown <= 0f)
-                    {
-                        PickNextJob(gm);
-                    }
+                    if (_retargetCooldown <= 0f) PickNextJob(gm);
                     break;
                 }
 
                 case BotState.MoveToVirtualCell:
                 {
-                    Vector3 approachPos = new Vector3(_targetMovePos.x, 0f, _targetMovePos.z - 1.35f);
-                    if (MoveTowardsFlat(approachPos, moveSpeed, dt, 1.35f))
+                    Vector3 approachPos = new Vector3(_targetMovePos.x, 0f, _targetMovePos.z - 1.40f);
+                    if (SetNavGoalAndCheckArrival(approachPos, moveSpeed, 1.45f, dt, gm))
                     {
                         UnboxingCrate pulled = gm.CrateSea != null
                             ? gm.CrateSea.ExtractVirtualCrate(_targetCol, _targetRow, _targetTier, Vector3.back)
@@ -292,14 +358,8 @@ namespace UnboxIt
                             break;
                         }
 
-                        if (_role == HelperRobotRole.CarrierBot)
-                        {
-                            PickupCrateAndSetDelivery(pulled, gm);
-                        }
-                        else
-                        {
-                            StartUnboxingCrate(pulled);
-                        }
+                        if (_role == HelperRobotRole.CarrierBot) PickupCrateAndSetDelivery(pulled, gm);
+                        else StartUnboxingCrate(pulled);
                     }
                     break;
                 }
@@ -314,20 +374,14 @@ namespace UnboxIt
                     }
 
                     Vector3 p = _targetCrate.transform.position;
-                    if (MoveTowardsFlat(new Vector3(p.x, 0f, p.z), moveSpeed, dt, 1.55f))
+                    if (SetNavGoalAndCheckArrival(new Vector3(p.x, 0f, p.z), moveSpeed, 1.65f, dt, gm))
                     {
                         UnboxingCrate target = _targetCrate;
                         _targetCrate = null;
                         if (_role == HelperRobotRole.CarrierBot)
                         {
-                            if (target.IsEmptyReadyToDiscard)
-                            {
-                                PickupCrateForCompactor(target);
-                            }
-                            else
-                            {
-                                PickupCrateAndSetDelivery(target, gm);
-                            }
+                            if (target.IsEmptyReadyToDiscard) PickupCrateForCompactor(target);
+                            else PickupCrateAndSetDelivery(target, gm);
                         }
                         else
                         {
@@ -346,7 +400,7 @@ namespace UnboxIt
                         break;
                     }
                     Vector3 p = _targetStrip.transform.position;
-                    if (MoveTowardsFlat(new Vector3(p.x, 0f, p.z), moveSpeed, dt, 1.35f))
+                    if (SetNavGoalAndCheckArrival(new Vector3(p.x, 0f, p.z), moveSpeed, 1.45f, dt, gm))
                     {
                         float val = _targetStrip.CashValue;
                         float wt = _targetStrip.WeightKg;
@@ -363,20 +417,18 @@ namespace UnboxIt
                 {
                     if (_carriedCrate == null || _carriedCrate.IsDestroyedOrConsumed)
                     {
-                        _carriedCrate = null;
+                        ReleaseCarriedCrateIfAny();
                         _state = BotState.IdleAtDock;
                         break;
                     }
 
-                    if (MoveTowardsFlat(_targetMovePos, moveSpeed * 0.92f, dt, 1.55f))
+                    if (SetNavGoalAndCheckArrival(_targetMovePos, moveSpeed * 0.92f, 1.85f, dt, gm))
                     {
                         UnboxingCrate box = _carriedCrate;
-                        _carriedCrate = null;
-                        box.SetCarriedState(false);
+                        ReleaseCarriedCrateIfAny();
 
-                        // Nếu điểm đến là Máy Tự Động Bóc & máy đang rảnh → nạp thẳng vào buồng cắt!
                         if (gm.AutoUnboxer != null && gm.AutoUnboxer.IsInstalled && !gm.AutoUnboxer.IsBusy &&
-                            Vector3.Distance(transform.position, gm.AutoUnboxer.IntakeDropPoint) <= 3.6f &&
+                            Vector3.Distance(transform.position, gm.AutoUnboxer.IntakeDropPoint) <= 3.8f &&
                             gm.AutoUnboxer.TryAcceptCrate(box))
                         {
                             _state = BotState.IdleAtDock;
@@ -384,10 +436,8 @@ namespace UnboxIt
                             break;
                         }
 
-                        if (box.Body != null)
+                        if (box != null && !box.IsDestroyedOrConsumed && box.Body != null)
                         {
-                            box.Body.isKinematic = false;
-                            box.Body.useGravity = true;
                             box.transform.position = _targetMovePos + Vector3.up * 0.85f;
                             box.Body.linearVelocity = Vector3.zero;
                         }
@@ -401,18 +451,21 @@ namespace UnboxIt
                 {
                     if (_carriedCrate == null || _carriedCrate.IsDestroyedOrConsumed)
                     {
-                        _carriedCrate = null;
+                        ReleaseCarriedCrateIfAny();
                         _state = BotState.IdleAtDock;
                         break;
                     }
 
-                    Vector3 compTarget = GameBalanceConfig.CompactorPosition + new Vector3(2.8f, 0f, 0f);
-                    if (MoveTowardsFlat(compTarget, moveSpeed, dt, 1.6f))
+                    Vector3 compTarget = GameBalanceConfig.CompactorPosition + new Vector3(3.1f, 0f, 0f);
+                    if (SetNavGoalAndCheckArrival(compTarget, moveSpeed, 1.85f, dt, gm))
                     {
                         UnboxingCrate emptyBox = _carriedCrate;
-                        _carriedCrate = null;
-                        gm.Compactor?.FeedFromBatch(1, emptyBox.EmptyBoxWeightKg, emptyBox.EmptyBoxRecycleValue);
-                        emptyBox.ConsumeAndDestroyCrate();
+                        ReleaseCarriedCrateIfAny();
+                        if (emptyBox != null && !emptyBox.IsDestroyedOrConsumed)
+                        {
+                            gm.Compactor?.FeedFromBatch(1, emptyBox.EmptyBoxWeightKg, emptyBox.EmptyBoxRecycleValue);
+                            emptyBox.ConsumeAndDestroyCrate();
+                        }
                         _state = BotState.IdleAtDock;
                         _retargetCooldown = 0.35f;
                     }
@@ -429,7 +482,6 @@ namespace UnboxIt
                         break;
                     }
 
-                    // Hướng mặt & chĩa tia laser cắt thẳng vào nắp hộp đang bóc
                     Vector3 toBox = _targetCrate.transform.position - transform.position;
                     toBox.y = 0f;
                     if (toBox.sqrMagnitude > 0.01f)
@@ -474,13 +526,207 @@ namespace UnboxIt
             }
         }
 
+        private void FixedUpdate()
+        {
+            if (_rb == null) return;
+            UnboxItGameManager gm = UnboxItGameManager.Instance;
+
+            Vector3 curPos = _rb.position;
+            if (!_hasMoveGoal || gm == null || gm.Phase != GamePhase.Playing)
+            {
+                _rb.linearVelocity = new Vector3(0f, _rb.linearVelocity.y, 0f);
+                EnforceHardVirtualAndWallBounds(gm);
+                return;
+            }
+
+            // Điều hướng 2 chặng qua hành lang mở (Z = 2.95m) để Robot KHÔNG BAO GIỜ cắt chéo xuyên tường 30.000 hộp!
+            Vector3 navTarget = ComputeSafeCorridorWaypoint(curPos, _currentMoveGoal);
+            Vector3 toTarget = new Vector3(navTarget.x - curPos.x, 0f, navTarget.z - curPos.z);
+            float dist = toTarget.magnitude;
+
+            if (dist > 0.08f)
+            {
+                Vector3 desiredDir = toTarget / dist;
+                Vector3 steeredDir = ChooseSteeredDirection(curPos, desiredDir, gm);
+
+                float speed = Mathf.Min(_desiredMoveSpeed, dist * 6f);
+                Vector3 vel = steeredDir * speed;
+                _rb.linearVelocity = new Vector3(vel.x, _rb.linearVelocity.y, vel.z);
+
+                Quaternion targetRot = Quaternion.LookRotation(steeredDir, Vector3.up);
+                _rb.MoveRotation(Quaternion.Slerp(_rb.rotation, targetRot, Time.fixedDeltaTime * 9f));
+
+                if (_wheelL != null) _wheelL.Rotate(Vector3.right, speed * 90f * Time.fixedDeltaTime, Space.Self);
+                if (_wheelR != null) _wheelR.Rotate(Vector3.right, speed * 90f * Time.fixedDeltaTime, Space.Self);
+            }
+            else
+            {
+                _rb.linearVelocity = new Vector3(0f, _rb.linearVelocity.y, 0f);
+            }
+
+            EnforceHardVirtualAndWallBounds(gm);
+        }
+
+        private void EnforceHardVirtualAndWallBounds(UnboxItGameManager gm)
+        {
+            Vector3 pos = _rb.position;
+            bool corrected = false;
+
+            // 1. Hàng rào toán học O(1) chống xuyên 100% đối với toàn bộ 30.000 hộp ảo!
+            if (gm != null && gm.CrateSea != null)
+            {
+                if (gm.CrateSea.ResolveCircleAgainstVirtualSea(ref pos, BotRadius + 0.08f))
+                {
+                    corrected = true;
+                }
+            }
+
+            // 2. Giữ chặt trong tường nhà kho & phía trước rèm sắt nếu rèm đang đóng
+            float limitX = GameBalanceConfig.WarehouseHalfWidth - 1.2f;
+            float minZ = GameBalanceConfig.WarehouseMinZ + 1.2f;
+            float maxZ = (gm != null && gm.ShutterGate != null && !gm.ShutterGate.IsRevealed)
+                ? (GameBalanceConfig.ShutterGatePosition.z - 1.0f)
+                : (GameBalanceConfig.WarehouseMaxZ - 1.2f);
+
+            float clampedX = Mathf.Clamp(pos.x, -limitX, limitX);
+            float clampedZ = Mathf.Clamp(pos.z, minZ, maxZ);
+            if (Mathf.Abs(clampedX - pos.x) > 0.001f || Mathf.Abs(clampedZ - pos.z) > 0.001f)
+            {
+                pos.x = clampedX;
+                pos.z = clampedZ;
+                corrected = true;
+            }
+
+            if (pos.y < 0.02f)
+            {
+                pos.y = 0.02f;
+                corrected = true;
+            }
+
+            if (corrected)
+            {
+                _rb.position = pos;
+            }
+        }
+
+        private static Vector3 ComputeSafeCorridorWaypoint(Vector3 curPos, Vector3 finalGoal)
+        {
+            bool curInsideSea = curPos.z > FrontAisleZ + 0.45f;
+            bool goalInsideSea = finalGoal.z > FrontAisleZ + 0.45f;
+            float dx = Mathf.Abs(finalGoal.x - curPos.x);
+
+            // Đang ở sâu trong hẻm hộp mà muốn chuyển sang cột X khác → lùi thẳng ra hành lang mở trước!
+            if (curInsideSea && dx > 0.70f)
+            {
+                return new Vector3(curPos.x, 0f, FrontAisleZ);
+            }
+
+            // Đang ở hành lang ngoài mà muốn đi sâu vào 1 cột cụ thể → đi ngang tới đúng trục X cột đó rồi mới tiến vào!
+            if (!curInsideSea && goalInsideSea && dx > 0.65f)
+            {
+                return new Vector3(finalGoal.x, 0f, FrontAisleZ);
+            }
+
+            return finalGoal;
+        }
+
+        private Vector3 ChooseSteeredDirection(Vector3 curPos, Vector3 desiredDir, UnboxItGameManager gm)
+        {
+            Vector3 castOrigin = curPos + Vector3.up * 0.68f;
+            const float checkDist = 1.30f;
+
+            for (int i = 0; i < AvoidAngles.Length; i++)
+            {
+                float angle = AvoidAngles[i] * _avoidSideBias;
+                Vector3 candidate = Quaternion.Euler(0f, angle, 0f) * desiredDir;
+
+                // Kiểm tra chắn bởi tường 30.000 hộp ảo trước
+                if (gm != null && gm.CrateSea != null &&
+                    gm.CrateSea.IsPointBlockedByVirtualSea(curPos + candidate * 1.05f, BotRadius + 0.08f))
+                {
+                    continue;
+                }
+
+                // Kiểm tra chắn bởi hộp vật lý, Bàn Khui, Máy Bóc, Máy Ép, Robot khác bằng SphereCast NonAlloc!
+                int hits = Physics.SphereCastNonAlloc(castOrigin, 0.44f, candidate, _steerHits, checkDist, ~0, QueryTriggerInteraction.Ignore);
+                bool blocked = false;
+                for (int h = 0; h < hits; h++)
+                {
+                    Collider col = _steerHits[h].collider;
+                    if (col == null || col == _botCollider || col == _ignoredCarriedCollider) continue;
+
+                    // Không né chính chiếc hộp mục tiêu mà Robot đang tiến tới nhặt/bóc!
+                    if (_targetCrate != null && col.transform.IsChildOf(_targetCrate.transform)) continue;
+                    if (_carriedCrate != null && col.transform.IsChildOf(_carriedCrate.transform)) continue;
+
+                    blocked = true;
+                    break;
+                }
+
+                if (!blocked) return candidate;
+            }
+
+            // Nếu bốn phía đều dày đặc hộp rơi: nhẹ nhàng đẩy theo hướng ngang né ra
+            return Quaternion.Euler(0f, 65f * _avoidSideBias, 0f) * desiredDir;
+        }
+
+        private bool SetNavGoalAndCheckArrival(Vector3 goal, float speed, float stopDistance, float dt, UnboxItGameManager gm)
+        {
+            Vector3 cur = transform.position;
+            float flatDist = Vector2.Distance(new Vector2(cur.x, cur.z), new Vector2(goal.x, goal.z));
+            if (flatDist <= stopDistance)
+            {
+                _hasMoveGoal = false;
+                _stuckTimer = 0f;
+                return true;
+            }
+
+            _hasMoveGoal = true;
+            _currentMoveGoal = goal;
+            _desiredMoveSpeed = speed;
+
+            // Phát hiện kẹt đường bởi đống hộp đổ: tự động dọn/chuyển mục tiêu thông minh sau 2.4 giây!
+            if (Vector2.Distance(new Vector2(cur.x, cur.z), new Vector2(_lastProgressCheckPos.x, _lastProgressCheckPos.z)) > 0.35f)
+            {
+                _lastProgressCheckPos = cur;
+                _stuckTimer = 0f;
+            }
+            else
+            {
+                _stuckTimer += dt;
+                if (_stuckTimer > 2.4f)
+                {
+                    _stuckTimer = 0f;
+                    _avoidSideBias = -_avoidSideBias;
+
+                    // Nếu đang đi tìm hộp mà kẹt trước đống hộp đổ → chụp luôn hộp gần nhất trước mặt để dọn đường!
+                    if (_carriedCrate == null && (_state == BotState.MoveToVirtualCell || _state == BotState.MoveToLooseCrate))
+                    {
+                        UnboxingCrate blockingLoose = gm.CrateSea?.FindLooseCrateForRobot(cur, false);
+                        if (blockingLoose != null && Vector3.Distance(cur, blockingLoose.transform.position) < 4.5f)
+                        {
+                            _targetCrate = blockingLoose;
+                            _state = BotState.MoveToLooseCrate;
+                        }
+                        else
+                        {
+                            _state = BotState.IdleAtDock;
+                            _retargetCooldown = 0.35f;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         private void PickNextJob(UnboxItGameManager gm)
         {
             if (gm.CrateSea == null) return;
+            _stuckTimer = 0f;
+            _lastProgressCheckPos = transform.position;
 
             if (_role == HelperRobotRole.CarrierBot)
             {
-                // Ưu tiên dọn vỏ hộp rỗng & tờ băng dính trên sàn vào Máy Ép nếu đang có rác!
                 UnboxingCrate emptyBox = gm.CrateSea.FindLooseCrateForRobot(transform.position, true);
                 if (emptyBox != null)
                 {
@@ -502,7 +748,6 @@ namespace UnboxIt
                     }
                 }
 
-                // Lấy hộp chưa mở rơi sẵn trên sàn (do chồng đổ) chở vào Máy Tự Động Bóc / Băng Chuyền / cạnh Bàn
                 UnboxingCrate looseUnopened = gm.CrateSea.FindLooseCrateForRobot(transform.position, false);
                 if (looseUnopened != null)
                 {
@@ -512,7 +757,6 @@ namespace UnboxIt
                     return;
                 }
 
-                // Không có hộp rơi sẵn -> chạy ra rút trực tiếp từ Biển 120.000 Hộp!
                 int colOffset = (_slotIndex - 1) * 7 + Random.Range(-4, 5);
                 if (gm.CrateSea.TryFindFrontCellForRobot(colOffset, out _targetCol, out _targetRow, out _targetTier, out _targetMovePos))
                 {
@@ -526,7 +770,6 @@ namespace UnboxIt
             }
             else
             {
-                // UnboxerBot: Ưu tiên bóc hộp rơi trên sàn gần biển hộp, hoặc rút trực tiếp từ 120.000 hộp để săn Chìa Khóa Vàng!
                 UnboxingCrate loose = gm.CrateSea.FindLooseCrateForRobot(transform.position, false);
                 if (loose != null)
                 {
@@ -551,14 +794,11 @@ namespace UnboxIt
 
         private void PickupCrateAndSetDelivery(UnboxingCrate crate, UnboxItGameManager gm)
         {
-            _carriedCrate = crate;
-            crate.SetCarriedState(true);
-            if (crate.Body != null) crate.Body.isKinematic = true;
+            AttachCarriedCrate(crate);
 
-            // Quyết định điểm giao thông minh: 1) Máy Tự Động Bóc -> 2) Băng Chuyền người chơi tự đặt -> 3) Bên cạnh Bàn Khui
             if (gm.AutoUnboxer != null && gm.AutoUnboxer.IsInstalled)
             {
-                _targetMovePos = gm.AutoUnboxer.IntakeDropPoint;
+                _targetMovePos = gm.AutoUnboxer.IntakeDropPoint + new Vector3(0.45f, 0f, 0f);
             }
             else if (gm.ConveyorBuilder != null && gm.ConveyorBuilder.TryGetNearestBeltEntryForRobot(transform.position, out Vector3 beltPos))
             {
@@ -566,7 +806,7 @@ namespace UnboxIt
             }
             else
             {
-                _targetMovePos = GameBalanceConfig.WorkbenchPosition + new Vector3(2.35f + _slotIndex * 0.55f, 0f, 0.6f);
+                _targetMovePos = GameBalanceConfig.WorkbenchPosition + new Vector3(2.55f + _slotIndex * 0.55f, 0f, 0.7f);
             }
 
             _state = BotState.DeliverCrate;
@@ -575,9 +815,7 @@ namespace UnboxIt
 
         private void PickupCrateForCompactor(UnboxingCrate emptyBox)
         {
-            _carriedCrate = emptyBox;
-            emptyBox.SetCarriedState(true);
-            if (emptyBox.Body != null) emptyBox.Body.isKinematic = true;
+            AttachCarriedCrate(emptyBox);
             _state = BotState.DeliverWasteToCompactor;
             RefreshLabel();
         }
@@ -585,6 +823,7 @@ namespace UnboxIt
         private void StartUnboxingCrate(UnboxingCrate crate)
         {
             _targetCrate = crate;
+            _hasMoveGoal = false;
             _stateTimer = GameBalanceConfig.UnboxerBotPeelTimeByLevel[Mathf.Clamp(_level, 1, GameBalanceConfig.UnboxerBotPeelTimeByLevel.Length - 1)];
             _state = BotState.UnboxingCrate;
             RefreshLabel();
@@ -600,7 +839,6 @@ namespace UnboxIt
                 return;
             }
 
-            // NẾU ROBOT BÓC TRÚNG CHIẾC CHÌA KHÓA VÀNG!!
             if (crate.ContainsKeyShard)
             {
                 Vector3 keyPos = crate.transform.position + Vector3.up * 0.95f;
@@ -632,22 +870,6 @@ namespace UnboxIt
             _state = BotState.IdleAtDock;
             _retargetCooldown = 0.4f;
             RefreshLabel();
-        }
-
-        private bool MoveTowardsFlat(Vector3 target, float speed, float dt, float stopDistance)
-        {
-            Vector3 cur = transform.position;
-            Vector3 delta = new Vector3(target.x - cur.x, 0f, target.z - cur.z);
-            float dist = delta.magnitude;
-            if (dist <= stopDistance) return true;
-
-            Vector3 dir = delta / dist;
-            transform.position = cur + dir * Mathf.Min(dist, speed * dt);
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), dt * 9f);
-
-            if (_wheelL != null) _wheelL.Rotate(Vector3.right, speed * 90f * dt, Space.Self);
-            if (_wheelR != null) _wheelR.Rotate(Vector3.right, speed * 90f * dt, Space.Self);
-            return false;
         }
 
         private void RefreshLabel()
