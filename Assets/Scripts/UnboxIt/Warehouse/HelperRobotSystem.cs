@@ -25,6 +25,7 @@ namespace UnboxIt
         public readonly List<AutonomousHelperRobot> AllRobots = new List<AutonomousHelperRobot>(8);
         public readonly HashSet<UnboxingCrate> ReservedCrates = new HashSet<UnboxingCrate>();
         public readonly HashSet<int> ReservedCols = new HashSet<int>();
+        public readonly HashSet<PeeledWasteStrip> ReservedStrips = new HashSet<PeeledWasteStrip>();
 
         private readonly List<AutonomousHelperRobot> _carriers = new List<AutonomousHelperRobot>(4);
         private readonly List<AutonomousHelperRobot> _unboxers = new List<AutonomousHelperRobot>(4);
@@ -58,6 +59,7 @@ namespace UnboxIt
             AllRobots.Clear();
             ReservedCrates.Clear();
             ReservedCols.Clear();
+            ReservedStrips.Clear();
             CarrierLevel = 0;
             UnboxerLevel = 0;
         }
@@ -80,6 +82,16 @@ namespace UnboxIt
         public void ReleaseCol(int col)
         {
             if (col >= 0) ReservedCols.Remove(col);
+        }
+
+        public void ReserveStrip(PeeledWasteStrip strip)
+        {
+            if (strip != null) ReservedStrips.Add(strip);
+        }
+
+        public void ReleaseStrip(PeeledWasteStrip strip)
+        {
+            if (strip != null) ReservedStrips.Remove(strip);
         }
 
         private void SyncBotRoster(List<AutonomousHelperRobot> list, HelperRobotRole role, int targetCount)
@@ -105,13 +117,8 @@ namespace UnboxIt
                 float zOff = role == HelperRobotRole.CarrierBot ? 0.4f : -2.2f;
                 botObj.transform.position = GameBalanceConfig.HelperBotDockPosition + new Vector3(xOff, 0.04f, zOff);
 
-                // Chia 6 phân khu không trùng lắp dọc theo 50 cột tường hộp!
-                int laneId = role == HelperRobotRole.CarrierBot ? (idx * 2) : (idx * 2 + 1);
-                int sectorMin = Mathf.Clamp(2 + laneId * 8, 1, GameBalanceConfig.MegaSeaCols - 9);
-                int sectorMax = Mathf.Clamp(sectorMin + 7, sectorMin, GameBalanceConfig.MegaSeaCols - 2);
-
                 AutonomousHelperRobot bot = botObj.AddComponent<AutonomousHelperRobot>();
-                bot.Initialize(this, role, idx, targetCount, sectorMin, sectorMax);
+                bot.Initialize(this, role, idx, targetCount);
                 list.Add(bot);
                 AllRobots.Add(bot);
             }
@@ -144,14 +151,16 @@ namespace UnboxIt
         private const float VirtualClearanceRadius = 0.43f;
         private const float BotHeight = 1.44f;
         private const float FrontAisleZ = GameBalanceConfig.MegaSeaStartZ - 1.35f;
+        private const float BottomTierPullChance = 0.55f;
+        private const int MinColSpacingBetweenBots = 2;
+        private const int LooseCratePilePriorityCount = 24;
+        private const float LooseCrateRandomRange = 28.0f;
         private static readonly float[] AvoidAngles = { 0f, 35f, -35f, 70f, -70f, 110f, -110f, 148f, -148f };
 
         private HelperRobotManager _manager;
         private HelperRobotRole _role;
         private int _slotIndex;
         private int _level;
-        private int _sectorMinCol;
-        private int _sectorMaxCol;
         private BotState _state = BotState.IdleAtDock;
 
         private Rigidbody _rb;
@@ -192,14 +201,12 @@ namespace UnboxIt
         private int _blacklistedCol = -1;
         private float _blacklistedColUntilTime;
 
-        public void Initialize(HelperRobotManager manager, HelperRobotRole role, int slotIndex, int level, int sectorMinCol, int sectorMaxCol)
+        public void Initialize(HelperRobotManager manager, HelperRobotRole role, int slotIndex, int level)
         {
             _manager = manager;
             _role = role;
             _slotIndex = slotIndex;
             _level = Mathf.Max(1, level);
-            _sectorMinCol = sectorMinCol;
-            _sectorMaxCol = sectorMaxCol;
             _avoidSideBias = (slotIndex % 2 == 0) ? 1f : -1f;
 
             SetupPhysicsBody();
@@ -318,9 +325,18 @@ namespace UnboxIt
             {
                 if (_targetCrate != null) _manager.ReleaseCrate(_targetCrate);
                 if (_reservedCol >= 0) _manager.ReleaseCol(_reservedCol);
+                if (_targetStrip != null) _manager.ReleaseStrip(_targetStrip);
             }
             _targetCrate = null;
             _reservedCol = -1;
+            _targetStrip = null;
+        }
+
+        private void SetTargetStrip(PeeledWasteStrip strip)
+        {
+            if (_manager != null && _targetStrip != null) _manager.ReleaseStrip(_targetStrip);
+            _targetStrip = strip;
+            if (_manager != null && _targetStrip != null) _manager.ReserveStrip(_targetStrip);
         }
 
         private void SetTargetCrate(UnboxingCrate crate)
@@ -458,7 +474,7 @@ namespace UnboxIt
                 case BotState.MoveToVirtualCell:
                 {
                     Vector3 approachPos = new Vector3(_targetMovePos.x, 0f, _targetMovePos.z - 1.05f);
-                    if (SetNavGoalAndCheckArrival(approachPos, moveSpeed, 1.55f, dt, gm))
+                    if (SetNavGoalAndCheckArrival(approachPos, moveSpeed, 1.65f, dt, gm))
                     {
                         int col = _targetCol;
                         int row = _targetRow;
@@ -491,10 +507,15 @@ namespace UnboxIt
                     }
 
                     Vector3 p = _targetCrate.transform.position;
-                    if (SetNavGoalAndCheckArrival(new Vector3(p.x, 0f, p.z), moveSpeed, 1.75f, dt, gm))
+                    if (SetNavGoalAndCheckArrival(new Vector3(p.x, 0f, p.z), moveSpeed, 1.85f, dt, gm))
                     {
                         UnboxingCrate target = _targetCrate;
+                        Vector3 pulledOrigin = target.transform.position;
                         SetTargetCrate(null);
+
+                        // Đánh thức toàn bộ các hộp đang đè phía trên (kể cả khi Robot rút hộp ở dưới cùng đống hộp đổ!)
+                        gm.CrateSea?.WakeCratesAbove(pulledOrigin);
+
                         if (_role == HelperRobotRole.CarrierBot)
                         {
                             if (target.IsEmptyReadyToDiscard) PickupCrateForCompactor(target);
@@ -512,17 +533,18 @@ namespace UnboxIt
                 {
                     if (_targetStrip == null || _targetStrip.IsConsumed)
                     {
-                        _targetStrip = null;
+                        SetTargetStrip(null);
                         _state = BotState.IdleAtDock;
                         break;
                     }
                     Vector3 p = _targetStrip.transform.position;
                     if (SetNavGoalAndCheckArrival(new Vector3(p.x, 0f, p.z), moveSpeed, 1.55f, dt, gm))
                     {
-                        float val = _targetStrip.CashValue;
-                        float wt = _targetStrip.WeightKg;
-                        _targetStrip.ConsumeAndDestroy();
-                        _targetStrip = null;
+                        PeeledWasteStrip strip = _targetStrip;
+                        SetTargetStrip(null);
+                        float val = strip.CashValue;
+                        float wt = strip.WeightKg;
+                        strip.ConsumeAndDestroy();
                         gm.Compactor?.FeedFromBatch(1, wt, val);
                         _state = BotState.IdleAtDock;
                         _retargetCooldown = 0.25f;
@@ -936,12 +958,17 @@ namespace UnboxIt
 
             HashSet<UnboxingCrate> reservedCrates = _manager != null ? _manager.ReservedCrates : null;
             HashSet<int> reservedCols = _manager != null ? _manager.ReservedCols : null;
+            HashSet<PeeledWasteStrip> reservedStrips = _manager != null ? _manager.ReservedStrips : null;
             UnboxingCrate skipCrate = Time.time < _blacklistUntilTime ? _blacklistedCrate : null;
             int skipCol = Time.time < _blacklistedColUntilTime ? _blacklistedCol : -1;
 
+            // Tự động cân bằng giữa việc nhặt/bóc hộp rơi ngẫu nhiên trên sàn và rút hộp ngẫu nhiên mới từ tường 30.000 hộp!
+            float preferLooseChance = gm.CrateSea.LiveUnopenedCrateCount >= LooseCratePilePriorityCount ? 0.65f : 0.40f;
+
             if (_role == HelperRobotRole.CarrierBot)
             {
-                UnboxingCrate emptyBox = gm.CrateSea.FindLooseCrateForRobot(transform.position, true, reservedCrates, skipCrate);
+                // 1. Ưu tiên dọn vỏ hộp rỗng ngẫu nhiên (không trùng với Robot khác) về Máy Ép kiếm tiền
+                UnboxingCrate emptyBox = gm.CrateSea.FindRandomLooseCrateForRobot(transform.position, true, LooseCrateRandomRange, reservedCrates, skipCrate);
                 if (emptyBox != null)
                 {
                     SetTargetCrate(emptyBox);
@@ -950,60 +977,97 @@ namespace UnboxIt
                     return;
                 }
 
-                if (PeeledWasteStrip.ActiveStrips.Count > 0)
+                // 2. Dọn băng dính rác ngẫu nhiên (có khóa ReservedStrips để KHÔNG 2 Robot nào cùng nhắm 1 mảnh rác!)
+                PeeledWasteStrip strip = PickRandomUnreservedStrip(reservedStrips);
+                if (strip != null)
                 {
-                    PeeledWasteStrip strip = PeeledWasteStrip.ActiveStrips[0];
-                    if (strip != null && !strip.IsConsumed && strip.CanInteract())
+                    SetTargetStrip(strip);
+                    _state = BotState.MoveToWasteStrip;
+                    RefreshLabel();
+                    return;
+                }
+
+                // 3. Xen kẽ ngẫu nhiên: rút hộp bất kỳ trên sàn (kể cả hộp nằm dưới đáy chồng đổ) HOẶC rút hộp bất kỳ trên toàn tường 30.000 hộp (kể cả tầng đáy tier = 0!)
+                if (Random.value < preferLooseChance)
+                {
+                    UnboxingCrate looseUnopened = gm.CrateSea.FindRandomLooseCrateForRobot(transform.position, false, LooseCrateRandomRange, reservedCrates, skipCrate);
+                    if (looseUnopened != null)
                     {
-                        _targetStrip = strip;
-                        _state = BotState.MoveToWasteStrip;
+                        SetTargetCrate(looseUnopened);
+                        _state = BotState.MoveToLooseCrate;
                         RefreshLabel();
                         return;
                     }
                 }
 
-                UnboxingCrate looseUnopened = gm.CrateSea.FindLooseCrateForRobot(transform.position, false, reservedCrates, skipCrate);
-                if (looseUnopened != null && Vector3.Distance(transform.position, looseUnopened.transform.position) < 9.5f)
+                if (gm.CrateSea.TryFindRandomExposedCell(reservedCols, MinColSpacingBetweenBots, BottomTierPullChance, out _targetCol, out _targetRow, out _targetTier, out _targetMovePos, skipCol))
                 {
-                    SetTargetCrate(looseUnopened);
+                    SetReservedCol(_targetCol);
+                    _state = BotState.MoveToVirtualCell;
+                    RefreshLabel();
+                    return;
+                }
+
+                UnboxingCrate fallbackLoose = gm.CrateSea.FindRandomLooseCrateForRobot(transform.position, false, LooseCrateRandomRange, reservedCrates, skipCrate);
+                if (fallbackLoose != null)
+                {
+                    SetTargetCrate(fallbackLoose);
                     _state = BotState.MoveToLooseCrate;
                     RefreshLabel();
                     return;
                 }
 
-                if (gm.CrateSea.TryFindFrontCellInSector(_sectorMinCol, _sectorMaxCol, reservedCols, out _targetCol, out _targetRow, out _targetTier, out _targetMovePos, skipCol))
-                {
-                    SetReservedCol(_targetCol);
-                    _state = BotState.MoveToVirtualCell;
-                    RefreshLabel();
-                }
-                else
-                {
-                    _retargetCooldown = 0.6f;
-                }
+                _retargetCooldown = 0.55f;
             }
             else
             {
-                UnboxingCrate loose = gm.CrateSea.FindLooseCrateForRobot(transform.position, false, reservedCrates, skipCrate);
-                if (loose != null && Vector3.Distance(transform.position, loose.transform.position) < 8.5f)
+                // Robot Bóc Hộ: lấy ngẫu nhiên hộp rơi trên sàn (kể cả hộp đáy) HOẶC rút thẳng hộp ngẫu nhiên bất kỳ trên tường 30.000 hộp (kể cả tầng đáy làm đổ cả chồng!), tuyệt đối không trùng nhau!
+                if (Random.value < preferLooseChance)
                 {
-                    SetTargetCrate(loose);
+                    UnboxingCrate loose = gm.CrateSea.FindRandomLooseCrateForRobot(transform.position, false, LooseCrateRandomRange, reservedCrates, skipCrate);
+                    if (loose != null)
+                    {
+                        SetTargetCrate(loose);
+                        _state = BotState.MoveToLooseCrate;
+                        RefreshLabel();
+                        return;
+                    }
+                }
+
+                if (gm.CrateSea.TryFindRandomExposedCell(reservedCols, MinColSpacingBetweenBots, BottomTierPullChance, out _targetCol, out _targetRow, out _targetTier, out _targetMovePos, skipCol))
+                {
+                    SetReservedCol(_targetCol);
+                    _state = BotState.MoveToVirtualCell;
+                    RefreshLabel();
+                    return;
+                }
+
+                UnboxingCrate fallbackLoose = gm.CrateSea.FindRandomLooseCrateForRobot(transform.position, false, LooseCrateRandomRange, reservedCrates, skipCrate);
+                if (fallbackLoose != null)
+                {
+                    SetTargetCrate(fallbackLoose);
                     _state = BotState.MoveToLooseCrate;
                     RefreshLabel();
                     return;
                 }
 
-                if (gm.CrateSea.TryFindFrontCellInSector(_sectorMinCol, _sectorMaxCol, reservedCols, out _targetCol, out _targetRow, out _targetTier, out _targetMovePos, skipCol))
-                {
-                    SetReservedCol(_targetCol);
-                    _state = BotState.MoveToVirtualCell;
-                    RefreshLabel();
-                }
-                else
-                {
-                    _retargetCooldown = 0.6f;
-                }
+                _retargetCooldown = 0.55f;
             }
+        }
+
+        private static PeeledWasteStrip PickRandomUnreservedStrip(HashSet<PeeledWasteStrip> reservedStrips)
+        {
+            PeeledWasteStrip chosen = null;
+            int count = 0;
+            for (int i = 0; i < PeeledWasteStrip.ActiveStrips.Count; i++)
+            {
+                PeeledWasteStrip s = PeeledWasteStrip.ActiveStrips[i];
+                if (s == null || s.IsConsumed || !s.CanInteract()) continue;
+                if (reservedStrips != null && reservedStrips.Contains(s)) continue;
+                count++;
+                if (Random.Range(0, count) == 0) chosen = s;
+            }
+            return chosen;
         }
 
         private void PickupCrateAndSetDelivery(UnboxingCrate crate, UnboxItGameManager gm)

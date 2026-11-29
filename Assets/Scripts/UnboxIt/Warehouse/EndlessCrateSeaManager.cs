@@ -153,6 +153,8 @@ namespace UnboxIt
         public int TotalVirtualCrates => _virtualCrateCount;
         public int LivePhysicsCrateCount => _unopenedCrates.Count;
 
+        public int LiveUnopenedCrateCount => _unopenedCrates.Count;
+
         public int EmptyFloorBoxCount
         {
             get
@@ -786,6 +788,7 @@ namespace UnboxIt
 
             UnboxItGameManager gm = UnboxItGameManager.Instance;
             Vector3 playerPos = gm != null && gm.PlayerFps != null ? gm.PlayerFps.transform.position : Vector3.zero;
+            HashSet<UnboxingCrate> botReserved = gm != null && gm.HelperRobots != null ? gm.HelperRobots.ReservedCrates : null;
 
             while (_unopenedCrates.Count > maxLive)
             {
@@ -796,6 +799,7 @@ namespace UnboxIt
                     UnboxingCrate c = _unopenedCrates[i];
                     if (c == null || c.IsDestroyedOrConsumed) { worstIdx = i; break; }
                     if (c.ContainsKeyShard || c.IsMountedOnWorkbench || c.IsBeingCarried || c.IsBombArmed) continue;
+                    if (botReserved != null && botReserved.Contains(c)) continue;
                     float sq = (c.transform.position - playerPos).sqrMagnitude;
                     if (sq > worstDistSqr)
                     {
@@ -1009,6 +1013,102 @@ namespace UnboxIt
         }
 
         /// <summary>
+        /// Chọn NGẪU NHIÊN 1 ô hộp lộ mặt bất kỳ trên toàn bộ tường 30.000 hộp (kể cả tầng ĐÁY tier = 0 làm đổ sụp chồng trên!),
+        /// đảm bảo TUYỆT ĐỐI KHÔNG TRÙNG cột/hộp với các Robot khác (Zero-GC Reservoir Sampling).
+        /// </summary>
+        public bool TryFindRandomExposedCell(
+            HashSet<int> reservedCols,
+            int minColSpacing,
+            float bottomTierWeight,
+            out int col,
+            out int row,
+            out int tier,
+            out Vector3 worldPos,
+            int skipCol = -1)
+        {
+            col = 0; row = 0; tier = 0; worldPos = Vector3.zero;
+            if (_columnHeights == null || _virtualCrateCount <= 0) return false;
+
+            // Lượt 1: giữ khoảng cách cột tối thiểu minColSpacing so với các Robot khác để không ai dẫm vào đống đổ của nhau
+            if (TryPickRandomExposedInRange(1, Cols - 2, reservedCols, minColSpacing, bottomTierWeight, skipCol, out col, out row, out tier, out worldPos))
+            {
+                return true;
+            }
+
+            // Lượt 2 (fallback khi kho đã gần trống): chỉ cần không trùng đúng cột đang bị giữ chỗ
+            return TryPickRandomExposedInRange(1, Cols - 2, reservedCols, 0, bottomTierWeight, skipCol, out col, out row, out tier, out worldPos);
+        }
+
+        private bool TryPickRandomExposedInRange(
+            int cMin,
+            int cMax,
+            HashSet<int> reservedCols,
+            int minColSpacing,
+            float bottomTierWeight,
+            int skipCol,
+            out int col,
+            out int row,
+            out int tier,
+            out Vector3 worldPos)
+        {
+            col = 0; row = 0; tier = 0; worldPos = Vector3.zero;
+            int chosenCol = -1;
+            int chosenRow = 0;
+            int chosenHeight = 0;
+            int candidateCount = 0;
+
+            for (int c = cMin; c <= cMax; c++)
+            {
+                if (c == skipCol) continue;
+                if (IsColumnConflict(c, reservedCols, minColSpacing)) continue;
+
+                for (int r = 0; r < Rows; r++)
+                {
+                    int h = _columnHeights[ColIdx(c, r)];
+                    if (h <= 0) continue;
+
+                    // Tìm thấy hàng lộ mặt đầu tiên của cột c -> chọn ngẫu nhiên đồng đều toàn bộ các cột khả dụng!
+                    candidateCount++;
+                    if (Random.Range(0, candidateCount) == 0)
+                    {
+                        chosenCol = c;
+                        chosenRow = r;
+                        chosenHeight = h;
+                    }
+                    break;
+                }
+            }
+
+            if (chosenCol < 0) return false;
+
+            col = chosenCol;
+            row = chosenRow;
+            int maxReachableTier = Mathf.Min(chosenHeight - 1, 3);
+            // Tỷ lệ cao rút ngay hộp ĐÁY (tier = 0) để toàn bộ chồng hộp phía trên đổ sụp thật sự, hoặc rút ngẫu nhiên tầng 0..3!
+            tier = (maxReachableTier <= 0 || Random.value < bottomTierWeight)
+                ? 0
+                : Random.Range(0, maxReachableTier + 1);
+            worldPos = GetCellWorldCenter(col, row, tier);
+            return true;
+        }
+
+        private static bool IsColumnConflict(int col, HashSet<int> reservedCols, int minColSpacing)
+        {
+            if (reservedCols == null || reservedCols.Count == 0) return false;
+            if (reservedCols.Contains(col)) return true;
+            if (minColSpacing <= 0) return false;
+
+            for (int offset = 1; offset <= minColSpacing; offset++)
+            {
+                if (reservedCols.Contains(col - offset) || reservedCols.Contains(col + offset))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Tìm 1 ô hộp lộ mặt ở hàng nông nhất (front-to-back) trong phân khu cột riêng (minCol..maxCol),
         /// chưa bị Robot khác giữ chỗ, giúp đội Robot đào khoang rộng rãi không tạo hẻm kẹt!
         /// </summary>
@@ -1080,6 +1180,45 @@ namespace UnboxIt
         {
             int center = Mathf.Clamp(Cols / 2 + preferredColOffset, 4, Cols - 5);
             return TryFindFrontCellInSector(center - 6, center + 6, null, out col, out row, out tier, out worldPos);
+        }
+
+        /// <summary>
+        /// Chọn NGẪU NHIÊN 1 hộp vật lý rơi bất kỳ (kể cả hộp nằm dưới đáy chồng hộp đổ!),
+        /// đảm bảo TUYỆT ĐỐI KHÔNG TRÙNG với các hộp đang được Robot khác giữ chỗ (Zero-GC Reservoir Sampling).
+        /// </summary>
+        public UnboxingCrate FindRandomLooseCrateForRobot(
+            Vector3 fromPos,
+            bool wantEmptyShell,
+            float maxRange,
+            HashSet<UnboxingCrate> reservedCrates = null,
+            UnboxingCrate skipCrate = null)
+        {
+            List<UnboxingCrate> list = wantEmptyShell ? _emptyOpenedCrates : _unopenedCrates;
+            UnboxingCrate chosen = null;
+            float maxRangeSqr = maxRange * maxRange;
+            int totalWeight = 0;
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                UnboxingCrate c = list[i];
+                if (c == null || c == skipCrate || c.IsDestroyedOrConsumed || c.IsBeingCarried || c.IsMountedOnWorkbench || c.IsBombArmed) continue;
+                if (reservedCrates != null && reservedCrates.Contains(c)) continue;
+                if (wantEmptyShell && !c.IsEmptyReadyToDiscard) continue;
+                if (!wantEmptyShell && c.IsFlapsOpen) continue;
+                if (c.transform.position.y > 2.6f) continue;
+
+                float sq = (c.transform.position - fromPos).sqrMagnitude;
+                if (sq > maxRangeSqr) continue;
+
+                // Cho phép rút bất kỳ hộp nào — kể cả hộp sát sàn dưới đáy đống đổ (trọng số 2 cho hộp đáy, 1 cho hộp trên)
+                int weight = c.transform.position.y <= 0.78f ? 2 : 1;
+                totalWeight += weight;
+                if (Random.Range(0, totalWeight) < weight)
+                {
+                    chosen = c;
+                }
+            }
+            return chosen;
         }
 
         public UnboxingCrate FindLooseCrateForRobot(Vector3 fromPos, bool wantEmptyShell, HashSet<UnboxingCrate> reservedCrates = null, UnboxingCrate skipCrate = null)
