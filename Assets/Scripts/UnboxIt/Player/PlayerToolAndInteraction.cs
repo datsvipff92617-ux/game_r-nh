@@ -47,10 +47,12 @@ namespace UnboxIt
         private bool _isActivelyUsingContinuousTool;
         private float _armBobTimer;
 
-        // Hệ thống bưng vật lý (hỗ trợ ScrapItem, UnboxingCrate / Thùng Bom & tờ băng dính PeeledWasteStrip!)
+        // Hệ thống bưng vật lý (Giữ Chuột Trái để cầm & kéo đi, thả Chuột Trái để thả nhẹ, bấm Chuột Phải lúc đang cầm để NÉM!)
         private ScrapItem _carriedScrap;
         private UnboxingCrate _carriedCrate;
         private PeeledWasteStrip _carriedStrip;
+        private bool _carryHeldByLeftMouse;
+        private bool _consumedLmbThisFrame;
 
         public UnboxingCrate CarriedCrate => _carriedCrate;
 
@@ -103,6 +105,7 @@ namespace UnboxIt
 
         public void ForceReleaseCarried()
         {
+            _carryHeldByLeftMouse = false;
             if (_carriedScrap != null)
             {
                 _carriedScrap.SetCarriedState(false);
@@ -182,6 +185,7 @@ namespace UnboxIt
             if (_toolCooldown > 0f) _toolCooldown -= Time.deltaTime;
             if (_xrayPulseCooldown > 0f) _xrayPulseCooldown -= Time.deltaTime;
             if (_empFlashTimer > 0f) _empFlashTimer -= Time.deltaTime;
+            _consumedLmbThisFrame = false;
 
             HandleToolSwitching(kb, mouse, gm);
             HandleAimAndInteract(kb, mouse, gm);
@@ -317,18 +321,19 @@ namespace UnboxIt
                 {
                     if (_carriedCrate != null && _carriedCrate.IsBombArmed)
                     {
-                        CurrentPromptText = $"[ĐANG CẦM HỘP BOM! {_carriedCrate.FuseRemaining:0.0}s] Bấm Chuột Phải NÉM RA XA NGAY!";
+                        CurrentPromptText = $"[ĐANG CẦM HỘP BOM! {_carriedCrate.FuseRemaining:0.0}s] Bấm CHUỘT PHẢI NÉM RA XA NGAY!";
                     }
                     else if (_carriedCrate != null && !_carriedCrate.IsFlapsOpen)
                     {
-                        CurrentPromptText = "[ĐANG CẦM HỘP] Kéo lại gần Bàn Khui để TỰ ĐỘNG ĐẶT & MỞ LUÔN!  |  [Chuột Phải] Ném  |  [Q] Thả";
+                        CurrentPromptText = "[ĐANG GIỮ HỘP] Kéo lại gần Bàn Khui để TỰ MỞ LUÔN!  |  [Chuột Phải] NÉM  |  Thả Chuột Trái: Đặt xuống";
                     }
                     else
                     {
-                        CurrentPromptText = "[Chuột Phải] Ném vào Máy Phân Hủy / Vứt sang 1 bên | [Q] Thả nhẹ";
+                        CurrentPromptText = "[ĐANG GIỮ ĐỒ] Bấm [Chuột Phải] NÉM vào Máy Phân Hủy  |  Thả [Chuột Trái]: Đặt xuống";
                     }
                 }
 
+                // Nhấn Chuột Phải trong lúc đang cầm → NÉM MẠNH VĂNG ĐI!
                 if (mouse != null && mouse.rightButton.wasPressedThisFrame)
                 {
                     float impulse = CurrentTool == ToolId.MagnetGauntlet ? GameBalanceConfig.MagnetThrowImpulse : GameBalanceConfig.CarryThrowImpulse;
@@ -352,18 +357,22 @@ namespace UnboxIt
                     }
                     ProceduralAsmrAudio.Instance?.Play2D(AsmrSoundId.ScrapDrop, 0.7f, 1.08f, 1.24f);
                 }
-                else if (kb != null && kb.qKey.wasPressedThisFrame)
+                // Thả Chuột Trái (khi đang giữ Chuột Trái để cầm) hoặc nhấn [Q] → THẢ NHẸ XUỐNG!
+                else if ((_carryHeldByLeftMouse && mouse != null && !mouse.leftButton.isPressed) || (kb != null && kb.qKey.wasPressedThisFrame))
                 {
                     ForceReleaseCarried();
                 }
                 return;
             }
 
+            // Các công cụ cho phép Giữ Chuột Trái để cầm hộp/đồ trực tiếp ngoài kho (trừ X-Quang/Găng/EMP bắn tia & Xà Beng đập Quái)
+            bool lmbCanGrabObjects = CurrentTool == ToolId.BareHands || CurrentTool == ToolId.UtilityKnife || CurrentTool == ToolId.CrowbarAndCutters || CurrentTool == ToolId.AngleGrinderAndTorch;
+
             if (useVirtualTarget)
             {
                 CurrentPromptText = EndlessCrateSeaManager.GetVirtualCratePrompt(in virtualHit);
 
-                // Bấm [E]: Rút trực tiếp hộp trong biển 120.000 hộp (làm ĐỔ cả chồng phía trên theo trọng lực!) và đưa lên Bàn Khui
+                // Bấm [E]: Rút trực tiếp hộp trong biển 30.000 hộp (làm ĐỔ cả chồng phía trên theo trọng lực!) và đưa lên Bàn Khui
                 if (kb != null && kb.eKey.wasPressedThisFrame)
                 {
                     UnboxingCrate extracted = gm.CrateSea.ExtractVirtualCrate(virtualHit.Col, virtualHit.Row, virtualHit.Tier, -_cam.transform.forward);
@@ -373,20 +382,23 @@ namespace UnboxIt
                         {
                             _carriedCrate = extracted;
                             _carriedCrate.SetCarriedState(true);
+                            _carryHeldByLeftMouse = false;
                             _armRig?.SetGripPose(true, 1f);
                         }
                     }
                     return;
                 }
 
-                // Bấm [Chuột Phải]: Kéo mạnh hộp ra tay bưng và xem cả chồng 12 tầng phía trên sụp đổ rầm rầm!
-                if (mouse != null && mouse.rightButton.wasPressedThisFrame)
+                // GIỮ CHUỘT TRÁI: Rút & CẦM CHẶT hộp kéo đi (làm đổ cả chồng phía trên!), thả chuột để đặt / bấm Chuột Phải để NÉM!
+                if (lmbCanGrabObjects && mouse != null && mouse.leftButton.wasPressedThisFrame)
                 {
                     UnboxingCrate extracted = gm.CrateSea.ExtractVirtualCrate(virtualHit.Col, virtualHit.Row, virtualHit.Tier, -_cam.transform.forward);
                     if (extracted != null)
                     {
                         _carriedCrate = extracted;
                         _carriedCrate.SetCarriedState(true);
+                        _carryHeldByLeftMouse = true;
+                        _consumedLmbThisFrame = true;
                         _armRig?.SetGripPose(true, 1f);
                         ProceduralAsmrAudio.Instance?.Play2D(AsmrSoundId.ScrapPickup, 0.65f, 0.85f, 0.98f);
                     }
@@ -404,7 +416,7 @@ namespace UnboxIt
                     return;
                 }
 
-                // 2. Nhắm vào vật thể tương tác [E] (Chìa Khóa, Công Cụ trên Băng Chuyền, Tường Thùng Hàng, Băng dính rơi, Máy Phân Hủy, Cửa Hàng, Trạm Sạc, Cửa Thoát)
+                // 2. Nhắm vào vật thể tương tác [E] (Chìa Khóa, Nút Rèm Sắt, Công Cụ Băng Chuyền, Phế liệu, Băng dính, Máy Ép, Cửa Hàng, Trạm Sạc, Cửa Thoát)
                 IInteractable interactable = hit.collider.GetComponentInParent<IInteractable>();
                 if (interactable != null && interactable.CanInteract())
                 {
@@ -417,19 +429,24 @@ namespace UnboxIt
                         return;
                     }
 
-                    if (interactable is ScrapItem scrap && mouse != null && mouse.rightButton.wasPressedThisFrame)
+                    // Giữ Chuột Trái để cầm Phế Liệu / Tờ Băng Dính (rồi bấm Chuột Phải để NÉM vào Máy Phân Hủy!)
+                    if (lmbCanGrabObjects && interactable is ScrapItem scrap && mouse != null && mouse.leftButton.wasPressedThisFrame)
                     {
                         _carriedScrap = scrap;
                         _carriedScrap.SetCarriedState(true);
+                        _carryHeldByLeftMouse = true;
+                        _consumedLmbThisFrame = true;
                         _armRig?.SetGripPose(true, 1f);
                         ProceduralAsmrAudio.Instance?.Play2D(AsmrSoundId.ScrapPickup, 0.55f);
                         return;
                     }
 
-                    if (interactable is PeeledWasteStrip strip && mouse != null && mouse.rightButton.wasPressedThisFrame)
+                    if (lmbCanGrabObjects && interactable is PeeledWasteStrip strip && mouse != null && mouse.leftButton.wasPressedThisFrame)
                     {
                         _carriedStrip = strip;
                         _carriedStrip.SetCarriedState(true);
+                        _carryHeldByLeftMouse = true;
+                        _consumedLmbThisFrame = true;
                         _armRig?.SetGripPose(true, 1f);
                         ProceduralAsmrAudio.Instance?.Play2D(AsmrSoundId.TapeRip, 0.45f, 1.15f, 1.30f);
                         return;
@@ -444,10 +461,6 @@ namespace UnboxIt
                     IsTargetingWeakpoint = crate.ContainsKeyShard && (crate.IsScanned || crate.IsFlapsOpen);
                     CurrentPromptText = crate.GetPromptLabel();
 
-                    // Phím [E] thông minh 1 chạm theo đúng trình tự bóc hộp thật:
-                    // - Hộp đã mở nắp & còn đồ bên trong -> Lấy đồ 1 phát!
-                    // - Hộp đã rỗng trên Bàn Khui -> Vứt vỏ hộp sang 1 bên dọn bàn!
-                    // - Hộp kín trên chồng -> Đặt gọn vuông vắn lên Bàn Khui Hàng!
                     if (kb != null && kb.eKey.wasPressedThisFrame)
                     {
                         if (crate.IsFlapsOpen && !crate.IsLootCollected)
@@ -472,11 +485,16 @@ namespace UnboxIt
                         }
                     }
 
-                    // Chuột phải bưng & ném hộp (để mang vỏ hộp rỗng quăng vào Máy Ép hoặc ném Hộp Bom ra xa!)
-                    if (mouse != null && mouse.rightButton.wasPressedThisFrame)
+                    // GIỮ CHUỘT TRÁI để CẦM hộp kéo đi (bỏ qua nếu đang cầm Plasma gỡ Bom hoặc Xà Beng nạy hộp kín trên sàn!)
+                    bool plasmaDefuseBomb = CurrentTool == ToolId.AngleGrinderAndTorch && crate.HazardType == CrateHazardType.FuseBomb && !crate.IsHazardNeutralized;
+                    bool crowbarCrackFloor = CurrentTool == ToolId.CrowbarAndCutters && !crate.IsFlapsOpen && !crate.IsMountedOnWorkbench;
+                    if (lmbCanGrabObjects && !plasmaDefuseBomb && !crowbarCrackFloor && !crate.IsMountedOnWorkbench &&
+                        mouse != null && mouse.leftButton.wasPressedThisFrame)
                     {
                         _carriedCrate = crate;
                         _carriedCrate.SetCarriedState(true);
+                        _carryHeldByLeftMouse = true;
+                        _consumedLmbThisFrame = true;
                         _armRig?.SetGripPose(true, 1f);
                         ProceduralAsmrAudio.Instance?.Play2D(AsmrSoundId.ScrapPickup, 0.65f, 0.85f, 0.98f);
                         return;
@@ -538,7 +556,7 @@ namespace UnboxIt
         private void HandleToolAction(Mouse mouse, UnboxItGameManager gm)
         {
             _isActivelyUsingContinuousTool = false;
-            if (mouse == null || _carriedScrap != null || _carriedCrate != null) return;
+            if (mouse == null || _consumedLmbThisFrame || _carriedScrap != null || _carriedCrate != null || _carriedStrip != null) return;
 
             int toolLevel = gm.GetToolLevel(CurrentTool);
 

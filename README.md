@@ -4,7 +4,7 @@ Game góc nhìn thứ nhất 3D xây dựng trên **Unity 6 (`6000.4.8f1`, URP, 
 
 ## Tính năng nổi bật
 - **Rèm Sắt Mở Màn & Biển 30.000 Hộp Hàng Tương Tác Thật:** Bấm Trụ Nút Đỏ `[E]` kéo rèm sắt khổng lồ hé lộ đại dương 30.000 hộp hàng (GPU Instancing + 3D DDA Raycast + trọng lực đổ sụp thật khi rút hộp tầng dưới; Chiếc Chìa Khóa Vàng giấu sâu ở hàng 12–25).
-- **Kéo Hộp Vào Bàn Là Mở Luôn (Auto-Dock):** Cầm hộp `[Chuột Phải]` kéo lại gần Bàn Khui Hàng để tự động đặt và mở ngay góc nhìn cận cảnh.
+- **Kéo Hộp Vào Bàn Là Mở Luôn (Auto-Dock):** Giữ `[Chuột Trái]` cầm hộp/đồ (thả để đặt, bấm `[Chuột Phải]` lúc đang cầm để NÉM); kéo lại gần Bàn Khui Hàng để tự động đặt và mở ngay góc nhìn cận cảnh.
 - **7 Công Cụ Cân Bằng Khác Biệt (`[1..7]`):** Tay Robot (cậy mép + kéo rít), Dao Rọc (rọc 1 đường siêu tốc thưởng `x1.5–x2`), Máy Quét X-Quang (soi xuyên 30.000 hộp & đọc ruột hộp trên bàn), Xà Beng (1 click nạy tung nắp + đập Quái), Găng Từ Tính (tự hút đồ + tự phóng vỏ rỗng sang Máy Ép + kéo hộp từ xa), Máy Cắt Plasma (đốt sạch không rác + tự gỡ Bom `x3` tiền), Súng EMP (xả an toàn Rò Điện & Quái Mimic).
 - **Tự Động Hóa Nhà Kho:**
   - **Máy Tự Động Bóc Vỏ Hộp** (đặt cố định bên trái bàn, tự bóc & báo Chìa Khóa Vàng).

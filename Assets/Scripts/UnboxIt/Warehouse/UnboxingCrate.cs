@@ -987,8 +987,8 @@ namespace UnboxIt
                     return "[E] Lấy vật phẩm bên trong hộp!";
                 }
                 return IsMountedOnWorkbench
-                    ? $"Vỏ hộp rỗng — [E] Vứt sang 1 bên | [Chuột Phải] Bưng ném Máy Phân Hủy (+${Mathf.RoundToInt(EmptyBoxRecycleValue)})"
-                    : $"Vỏ hộp rỗng — [Chuột Phải] Bưng ném Máy Phân Hủy bên trái (+${Mathf.RoundToInt(EmptyBoxRecycleValue)})";
+                    ? $"Vỏ hộp rỗng — [E] Vứt sang 1 bên | [Giữ Chuột Trái] Cầm & [Chuột Phải] Ném Máy Phân Hủy (+${Mathf.RoundToInt(EmptyBoxRecycleValue)})"
+                    : $"Vỏ hộp rỗng — [Giữ Chuột Trái] Cầm & [Chuột Phải] Ném vào Máy Phân Hủy (+${Mathf.RoundToInt(EmptyBoxRecycleValue)})";
             }
 
             string label = CrateType switch
@@ -1013,7 +1013,7 @@ namespace UnboxIt
             {
                 return $"{label} trên Bàn — [E] Cúi xuống mở hộp (đổi công cụ [1..7] trực tiếp trên bàn)";
             }
-            return $"{label} — [Chuột Phải] Cầm kéo vào Bàn để mở luôn | [E] Đưa thẳng lên Bàn";
+            return $"{label} — [Giữ Chuột Trái] Cầm kéo vào Bàn để mở | [Chuột Phải lúc cầm] Ném | [E] Đặt thẳng lên Bàn";
         }
     }
 

@@ -604,7 +604,7 @@ namespace UnboxIt
             Text controlsHint = CreateText(
                 _hudRoot.transform,
                 "ControlsHint",
-                "WASD: Đi | Chuột Phải: Kéo hộp vào Bàn | E: Tương tác | B: Cửa Hàng 3D | G: Đặt Băng Chuyền | 1-7: Công cụ | Alt: Hiện chuột | F1: Test QA",
+                "WASD: Đi | Giữ Chuột Trái: Cầm & Kéo hộp/đồ | Chuột Phải (lúc cầm): NÉM | E: Tương tác | B: Cửa Hàng | G: Đặt Băng Chuyền | 1-7: Công cụ | Alt: Chuột | F1: Test",
                 15,
                 TextAnchor.MiddleCenter,
                 new Color(0.84f, 0.92f, 0.98f));

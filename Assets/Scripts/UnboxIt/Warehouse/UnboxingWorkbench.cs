@@ -212,7 +212,7 @@ namespace UnboxIt
             if (_statusSign == null) return;
             if (!HasCrate)
             {
-                _statusSign.text = "BÀN KHUI HÀNG TỰ ĐỘNG\nCầm hộp [Chuột Phải] kéo lại đây → TỰ ĐỘNG ĐẶT & MỞ LUÔN!";
+                _statusSign.text = "BÀN KHUI HÀNG TỰ ĐỘNG\nGiữ [Chuột Trái] cầm hộp kéo lại đây → TỰ ĐỘNG ĐẶT & MỞ LUÔN!";
             }
             else if (!MountedCrate.IsFlapsOpen)
             {

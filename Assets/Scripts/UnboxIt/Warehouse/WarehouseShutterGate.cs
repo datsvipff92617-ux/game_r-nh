@@ -78,16 +78,13 @@ namespace UnboxIt
             _curtainBanner.alignment = TextAlignment.Center;
             _curtainBanner.color = new Color(1f, 0.86f, 0.32f);
 
-            // 2. Lô cuốn sắt & 2 thanh ray trượt dọc cố định hai bên
-            GameObject drum = ProceduralMeshFactory.CreateCylinder("OverheadRollerDrum", new Vector3(0f, fullHeight - 2.4f, gatePos.z - 0.15f), new Vector3(1.1f, fullWidth, 1.1f), darkSteel, transform, Quaternion.Euler(0f, 0f, 90f));
+            // 2. Lô cuốn sắt gọn sát trần (ĐÃ XÓA sạch 2 cây cột ray dọc hai bên theo yêu cầu để kho thoáng hoàn toàn!)
+            GameObject drum = ProceduralMeshFactory.CreateCylinder("OverheadRollerDrum", new Vector3(0f, fullHeight - 0.85f, gatePos.z - 0.15f), new Vector3(0.9f, fullWidth, 0.9f), darkSteel, transform, Quaternion.Euler(0f, 0f, 90f));
             _rollerDrum = drum.transform;
 
-            ProceduralMeshFactory.CreateBeveledBox("ShutterRailLeft", new Vector3(-16.5f, fullHeight * 0.5f, gatePos.z - 0.3f), new Vector3(0.55f, fullHeight, 0.65f), hazard, transform, true);
-            ProceduralMeshFactory.CreateBeveledBox("ShutterRailRight", new Vector3(16.5f, fullHeight * 0.5f, gatePos.z - 0.3f), new Vector3(0.55f, fullHeight, 0.65f), hazard, transform, true);
-
-            // 2 Đèn xoay cảnh báo công nghiệp gắn trên khung rèm
-            _beaconL = CreateWarningBeacon("ShutterBeaconL", new Vector3(-8.5f, 4.8f, gatePos.z - 0.45f), darkSteel, amberGlow);
-            _beaconR = CreateWarningBeacon("ShutterBeaconR", new Vector3(8.5f, 4.8f, gatePos.z - 0.45f), darkSteel, amberGlow);
+            // 2 Đèn xoay cảnh báo gắn TRỰC TIẾP lên tấm rèm sắt (kéo lên cùng rèm & tự tắt sạch khi rèm đã mở xong — không bao giờ lơ lửng giữa kho!)
+            _beaconL = CreateWarningBeacon("ShutterBeaconL", new Vector3(-8.5f, 4.8f, -0.35f), darkSteel, amberGlow, _curtainPanelRoot);
+            _beaconR = CreateWarningBeacon("ShutterBeaconR", new Vector3(8.5f, 4.8f, -0.35f), darkSteel, amberGlow, _curtainPanelRoot);
 
             // 3. TRỤ NÚT BẤM ĐỎ KHỔNG LỒ đặt ngay trước rèm sắt để người chơi bấm [E] mở màn!
             GameObject ped = new GameObject("ShutterRevealPedestal");
@@ -122,11 +119,11 @@ namespace UnboxIt
             ResetClosed();
         }
 
-        private Transform CreateWarningBeacon(string name, Vector3 pos, Material baseMat, Material glowMat)
+        private Transform CreateWarningBeacon(string name, Vector3 localPos, Material baseMat, Material glowMat, Transform parentTf)
         {
             GameObject root = new GameObject(name);
-            root.transform.SetParent(transform, false);
-            root.transform.position = pos;
+            root.transform.SetParent(parentTf, false);
+            root.transform.localPosition = localPos;
             ProceduralMeshFactory.CreateCylinder("BeaconMount", Vector3.zero, new Vector3(0.36f, 0.18f, 0.36f), baseMat, root.transform);
             GameObject spinner = new GameObject("BeaconSpinner");
             spinner.transform.SetParent(root.transform, false);
@@ -141,6 +138,8 @@ namespace UnboxIt
             _isOpening = false;
             _openProgress = 0f;
             _firedRevealToast = false;
+            if (_beaconL != null && _beaconL.parent != null) _beaconL.parent.gameObject.SetActive(true);
+            if (_beaconR != null && _beaconR.parent != null) _beaconR.parent.gameObject.SetActive(true);
             ApplyCurtainTransform();
             RefreshButtonVisual();
         }
@@ -195,6 +194,9 @@ namespace UnboxIt
                 if (_openProgress >= 1f)
                 {
                     _isOpening = false;
+                    // Tắt sạch 2 đèn cảnh báo rèm sau khi cửa đã kéo lên hoàn toàn để kho gọn gàng!
+                    if (_beaconL != null && _beaconL.parent != null) _beaconL.parent.gameObject.SetActive(false);
+                    if (_beaconR != null && _beaconR.parent != null) _beaconR.parent.gameObject.SetActive(false);
                     RefreshButtonVisual();
                 }
             }
