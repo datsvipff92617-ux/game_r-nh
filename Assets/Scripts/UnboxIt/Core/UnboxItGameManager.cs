@@ -238,8 +238,8 @@ namespace UnboxIt
         private static bool IsWarehouseEnvironmentValid(GameObject env)
         {
             if (env == null) return false;
-            // Yêu cầu đúng bản Nhà Kho Siêu Đại chứa 120.000 hộp tương tác (112m x 135m x 18m)
-            if (env.transform.Find("WarehouseMega120KV5") == null) return false;
+            // Yêu cầu đúng bản Nhà Kho 30.000 hộp tương tác (62m x 94m x 16m)
+            if (env.transform.Find("WarehouseMega30KV6") == null) return false;
 
             Transform floorTf = env.transform.Find("WarehouseFloor");
             if (floorTf == null || !floorTf.gameObject.activeInHierarchy) return false;

@@ -888,15 +888,17 @@ namespace UnboxIt
                 return;
             }
 
-            // Giấu ĐÚNG 1 CHIẾC CHÌA KHÓA VÀNG DUY NHẤT vào 1 chiếc hộp ngẫu nhiên trong đống 120.000 hộp (không phân tầng khóa!)
-            int minCol = Mathf.Clamp(Cols / 2 - 14, 0, Cols - 1);
-            int maxCol = Mathf.Clamp(Cols / 2 + 14, 0, Cols - 1);
-            int maxRow = Mathf.Clamp(8, 0, Rows - 1);
+            // Giấu ĐÚNG 1 CHIẾC CHÌA KHÓA VÀNG DUY NHẤT ở độ sâu vừa đẹp (hàng 12..25 trong 60 hàng sâu của 30.000 hộp!)
+            // Để người chơi có động lực dùng Trạm Radar, X-Quang, Băng Chuyền & Đội Robot đào xuyên tới đúng tọa độ!
+            int minCol = Mathf.Clamp(Cols / 2 - 12, 0, Cols - 1);
+            int maxCol = Mathf.Clamp(Cols / 2 + 12, 0, Cols - 1);
+            int minRow = Mathf.Clamp(12, 0, Rows - 1);
+            int maxRow = Mathf.Clamp(25, 0, Rows - 1);
 
-            for (int attempt = 0; attempt < 80; attempt++)
+            for (int attempt = 0; attempt < 90; attempt++)
             {
                 int col = Random.Range(minCol, maxCol + 1);
-                int row = Random.Range(0, maxRow + 1);
+                int row = Random.Range(minRow, maxRow + 1);
                 int h = _columnHeights != null ? _columnHeights[ColIdx(col, row)] : 0;
                 if (h <= 0) continue;
 

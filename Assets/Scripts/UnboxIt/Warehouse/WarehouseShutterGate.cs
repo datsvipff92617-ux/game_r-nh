@@ -13,8 +13,8 @@ namespace UnboxIt
         public bool IsRevealed => _openProgress >= 0.92f;
         public bool IsOpeningOrOpen => _isOpening || _openProgress > 0.01f;
 
-        private const float ShutterLiftHeight = 13.6f;
-        private const float ShutterLiftDuration = 3.6f;
+        private const float ShutterLiftHeight = 11.4f;
+        private const float ShutterLiftDuration = 3.4f;
 
         private Transform _curtainPanelRoot;
         private Transform _rollerDrum;
@@ -164,7 +164,7 @@ namespace UnboxIt
             if (IsRevealed || _isOpening)
             {
                 ResetClosed();
-                UnboxItEvents.RaiseToast("[TEST] Đã hạ Rèm Sắt che kín lại biển 120.000 hộp!", new Color(1f, 0.78f, 0.32f));
+                UnboxItEvents.RaiseToast("[TEST] Đã hạ Rèm Sắt che kín lại biển 30.000 hộp!", new Color(1f, 0.78f, 0.32f));
             }
             else
             {
@@ -189,7 +189,7 @@ namespace UnboxIt
                 if (!_firedRevealToast && _openProgress >= 0.48f)
                 {
                     _firedRevealToast = true;
-                    UnboxItEvents.RaiseHazardAlert("CHÌA KHÓA THOÁT KHO ĐANG GIẤU TRONG 120.000 CHIẾC HỘP NÀY — HÃY TÌM NÓ!!", new Color(1f, 0.88f, 0.24f));
+                    UnboxItEvents.RaiseHazardAlert("CHÌA KHÓA THOÁT KHO ĐANG GIẤU TRONG 30.000 CHIẾC HỘP NÀY — HÃY TÌM NÓ!!", new Color(1f, 0.88f, 0.24f));
                 }
 
                 if (_openProgress >= 1f)
@@ -234,7 +234,7 @@ namespace UnboxIt
             if (_buttonSign != null)
             {
                 _buttonSign.text = IsRevealed
-                    ? "RÈM SẮT ĐÃ MỞ!\nHãy tìm Chiếc Chìa Khóa Vàng trong 120.000 hộp!"
+                    ? "RÈM SẮT ĐÃ MỞ!\nHãy tìm Chiếc Chìa Khóa Vàng trong 30.000 hộp!"
                     : (_isOpening ? "ĐANG KÉO RÈM SẮT LÊN..." : "NÚT MỞ CỬA KHO HÀNG\nNhấn [E] để kéo rèm sắt lên!");
                 _buttonSign.color = IsOpeningOrOpen ? new Color(0.45f, 1f, 0.68f) : new Color(1f, 0.45f, 0.35f);
             }
@@ -242,7 +242,7 @@ namespace UnboxIt
 
         public string GetButtonPrompt()
         {
-            if (IsRevealed) return "Rèm sắt đã kéo lên — Kho 120.000 hộp đã mở hoàn toàn!";
+            if (IsRevealed) return "Rèm sắt đã kéo lên — Kho 30.000 hộp đã mở hoàn toàn!";
             if (_isOpening) return "Đang kéo rèm sắt lên...";
             return "[E] Bấm NÚT ĐỎ kéo rèm sắt lên — Mở khóa khu vực kho hàng!";
         }

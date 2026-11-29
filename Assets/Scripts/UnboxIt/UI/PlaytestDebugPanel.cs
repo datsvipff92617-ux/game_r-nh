@@ -177,7 +177,7 @@ namespace UnboxIt
                 if (gm != null) gm.HealRobotArmor(gm.MaxRobotArmor);
                 UnboxItEvents.RaiseToast("[TEST] Đã hồi đầy 100% Giáp Robot!", new Color(0.42f, 1f, 0.70f));
             });
-            AddColBtn(c4, "Tới → Bàn Khui & Biển 120K Hộp", new Color(0.22f, 0.30f, 0.42f), ref y, () =>
+            AddColBtn(c4, "Tới → Bàn Khui & Biển 30K Hộp", new Color(0.22f, 0.30f, 0.42f), ref y, () =>
             {
                 ClosePanel();
                 UnboxItGameManager.Instance?.DebugTeleportPlayer(GameBalanceConfig.PlayerSpawnPosition, 0f);

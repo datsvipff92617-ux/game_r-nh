@@ -3,6 +3,7 @@
 - **Cập nhật:** 29/11/2026
 - **Giai đoạn hiện tại:** Hoàn tất đợt đại tu lớn **v2 — Kho Hàng Vô Tận** theo yêu cầu trực tiếp của USER: Biển Thùng Hàng Nhỏ vô tận săn 3 Mảnh Chìa Khóa Vàng, 3 Mối Nguy Hiểm thật (Bom kíp nổ, Rò điện, Quái Thùng Mimic), Cánh Tay Robot đa khớp chi tiết, Cỗ Máy Ép Thủy Lực thật, Trạm Mua Sáng + Preview 3D xoay trực tiếp + Băng Chuyền Giao Hàng, Ẩn đồng hồ HUD (chỉ đếm âm thầm), và Dọn sạch toàn bộ đồ trang trí thừa.
 - **Engine & Đường dẫn dự án:** Unity `6000.4.8f1` (URP `17.4.0`, Input System `1.19.0`) tại `E:\game_vui_vẻ`.
+- **Kho GitHub chính thức:** `https://github.com/datsvipff92617-ux/game_r-nh.git` (nhánh `main`).
 
 ## Tài liệu chính
 - **GDD chính thức (v2):** `docs/GDD_UnboxIt.md`
@@ -12,9 +13,9 @@
 - **Đồ họa 3D tham số mượt & Vật liệu PBR (`Visuals/`):**
   - `ProceduralMeshFactory.cs`: Sinh mesh vát cạnh (Bevel Box), hình trụ mượt 20 cạnh, phễu vát hình thang, trục nghiền răng cưa, cuộn dây đồng Torus, Chìa Khóa Vàng 3D và bộ dựng công cụ/máy dùng chung cho Tay Robot, Băng Chuyền Giao Hàng & Khung Preview 3D.
   - `ProceduralMaterialLibrary.cs`: Texture màn hình Kiosk phát sáng rực, vạch sọc cảnh báo công nghiệp, 5 loại vỏ thùng hàng, vật liệu X-Quang phát sáng (Đỏ Nguy Hiểm / Vàng Chìa Khóa / Xanh An Toàn).
-- **Nhà kho siêu đại & Biển 120.000 Hộp Hàng Vật Lý Tương Tác (`Core/`, `Warehouse/`):**
-  - `WarehouseWorldBuilder.cs`: Mở rộng thành Nhà Kho Siêu Đại **112m × 135m × 18m** (`WarehouseMega120KV5`) với hệ thống đèn công nghiệp + sương mù chiều sâu tinh tế, chứa trọn biển 120.000 hộp hàng trải dài sâu 100m phía sau.
-  - `EndlessCrateSeaManager.cs`: Quản lý **chính xác 120.000 chiếc hộp cỡ lớn vuông vắn** (`100 cột × 100 hàng sâu × 12 tầng`, kích thước `0.92–0.96m × 0.80–0.84m`) bằng kiến trúc Hybrid Zero-GC: `Graphics.DrawMeshInstanced` + Occlusion Culling mặt lộ thiên (~16 draw calls, 60+ FPS), Pool 200 Collider cột động chặn va chạm, và thuật toán bắn tia 3D DDA (`RaycastVirtualCrate`) bắt chuẩn từng chiếc hộp. Rút bất kỳ hộp nào ở tầng dưới (`[E]` hoặc `[Chuột Phải]`, kể cả từ xa bằng Găng Từ Tính `[5]`) lập tức biến cả chồng phía trên thành `UnboxingCrate` vật lý thật rơi rầm rập đổ sập theo trọng lực!
+- **Nhà kho chuẩn đẹp & Biển 30.000 Hộp Hàng Vật Lý Tương Tác (`Core/`, `Warehouse/`):**
+  - `WarehouseWorldBuilder.cs`: Nhà Kho **62m × 94m × 16m** (`WarehouseMega30KV6`) với hệ thống đèn công nghiệp + sương mù chiều sâu tinh tế, chứa trọn biển 30.000 hộp hàng trải dài sâu 60m phía sau.
+  - `EndlessCrateSeaManager.cs`: Quản lý **chính xác 30.000 chiếc hộp cỡ lớn vuông vắn** (`50 cột × 60 hàng sâu × 10 tầng`, kích thước `0.92–0.96m × 0.80–0.84m`) bằng kiến trúc Hybrid Zero-GC (`Graphics.DrawMeshInstanced` + Occlusion Culling mặt lộ thiên + 200 Collider cột động + bắn tia 3D DDA); giấu Chiếc Chìa Khóa Vàng ở độ sâu cân bằng (hàng 12–25) để phát huy Trạm Radar, X-Quang, Băng Chuyền Tự Đặt & Đội Robot Trợ Lý.
   - `ScrapCompactor.cs`: Cỗ Máy Ép & Nghiền Thủy Lực công nghiệp thật (phễu hình thang loe, 2 trục răng cưa quay ngược chiều, 2 pít-tông chrome, đồng hồ áp suất có kim quay, đèn báo vòm xoay).
   - `UpgradeStation.cs` & `DeliveryConveyor.cs`: Kiosk mua hàng màn hình sáng rực + Băng Chuyền Giao Hàng con lăn quay giao trực tiếp mô hình 3D món công cụ vừa mua tới khay nhận `[E]`.
   - `FixedFacilityStations.cs`: Trạm Sạc & Giáp Robot (cố định), Trạm Radar Dò Chìa Khóa (cố định, chiếu cột sáng vàng & báo hướng thẳng tới chiếc hộp chứa Mảnh Chìa Khóa trong biển 120.000 hộp), Cửa Thoát Kho có Ổ Khóa Vàng.

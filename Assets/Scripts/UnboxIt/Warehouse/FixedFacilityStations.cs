@@ -296,7 +296,7 @@ namespace UnboxIt
             {
                 _signText.text = hasMasterKey
                     ? "CỬA THOÁT KHO — ĐÃ CÓ CHÌA KHÓA VÀNG!\n[E] Tra Chìa Khóa Mở Cửa Hoàn Thành"
-                    : "CỬA THOÁT KHO (ĐANG KHÓA)\nTìm CHIẾC CHÌA KHÓA VÀNG giấu trong 120.000 hộp hàng!";
+                    : "CỬA THOÁT KHO (ĐANG KHÓA)\nTìm CHIẾC CHÌA KHÓA VÀNG giấu trong 30.000 hộp hàng!";
             }
         }
 
@@ -315,7 +315,7 @@ namespace UnboxIt
             {
                 return "[E] Tra CHÌA KHÓA VÀNG mở Cửa Thoát Kho & Hoàn Thành Game!";
             }
-            return "Cửa Thoát Kho đang khóa — Cần tìm CHIẾC CHÌA KHÓA VÀNG trong đống 120.000 hộp";
+            return "Cửa Thoát Kho đang khóa — Cần tìm CHIẾC CHÌA KHÓA VÀNG trong đống 30.000 hộp";
         }
 
         public bool CanInteract() => !_opened;

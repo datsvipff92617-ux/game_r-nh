@@ -40,18 +40,18 @@ namespace UnboxIt
     /// </summary>
     public static class GameBalanceConfig
     {
-        // --- Không gian nhà kho siêu đại chứa trọn biển 120.000 hộp hàng (112m x 135m x 18m) ---
-        public const float WarehouseHalfWidth = 56.0f;
+        // --- Không gian nhà kho chuẩn đẹp chứa trọn biển 30.000 hộp hàng (62m x 94m x 16m) ---
+        public const float WarehouseHalfWidth = 31.0f;
         public const float WarehouseHalfDepth = 23.0f; // Biên phía Nam (giữ tương thích)
         public const float WarehouseMinZ = -23.0f;
-        public const float WarehouseMaxZ = 112.0f;
-        public const float WarehouseHeight = 18.0f;
+        public const float WarehouseMaxZ = 71.0f;
+        public const float WarehouseHeight = 16.0f;
         public const float PalletHeight = 0.28f;
 
-        // --- Biển 120.000 hộp hàng phía sau (100 cột × 100 hàng sâu × 12 tầng = 120,000 hộp!) ---
-        public const int MegaSeaCols = 100;
-        public const int MegaSeaRows = 100;
-        public const int MegaSeaTiers = 12;
+        // --- Biển 30.000 hộp hàng phía sau (50 cột × 60 hàng sâu × 10 tầng = 30,000 hộp!) ---
+        public const int MegaSeaCols = 50;
+        public const int MegaSeaRows = 60;
+        public const int MegaSeaTiers = 10;
         public const float MegaSeaCellWidth = 1.00f;
         public const float MegaSeaCellDepth = 1.00f;
         public const float MegaSeaCellHeight = 0.84f;
@@ -234,8 +234,8 @@ namespace UnboxIt
                 DeliveryMode = ShopItemDeliveryMode.ConveyorTool,
                 LinkedTool = ToolId.XRayScanner,
                 DisplayName = "Máy Quét X-Quang Cầm Tay [Phím 3]",
-                SpecialEffectTag = "SOI XUYÊN 120K HỘP & ĐỌC RUỘT HỘP TRÊN BÀN",
-                Description = "Giao qua băng chuyền! Ngoài kho: quét xuyên biển 120.000 hộp tô ĐỎ thùng Bom/Quái và VÀNG RỰC thùng giấu Chìa Khóa Vàng! Trên Bàn Khui: hiện thẳng đồ bên trong trước khi bóc để né sạch bẫy!",
+                SpecialEffectTag = "SOI XUYÊN 30K HỘP & ĐỌC RUỘT HỘP TRÊN BÀN",
+                Description = "Giao qua băng chuyền! Ngoài kho: quét xuyên biển 30.000 hộp tô ĐỎ thùng Bom/Quái và VÀNG RỰC thùng giấu Chìa Khóa Vàng! Trên Bàn Khui: hiện thẳng đồ bên trong trước khi bóc để né sạch bẫy!",
                 LevelCosts = new[] { 85, 220, 480 },
                 LevelLabels = new[] { "X-Quang Cơ Bản", "X-Quang Tầm Rộng", "X-Quang Đa Phổ" },
                 RequiredForLayerSlot = 0
@@ -341,7 +341,7 @@ namespace UnboxIt
                 LinkedTool = ToolId.BareHands,
                 DisplayName = "Băng Chuyền Tự Đặt [Phím G]",
                 SpecialEffectTag = "BẤM [G] ĐỂ TỰ ĐẶT, [R] XOAY, [T] DỐC • KÉO HỘP & RÁC VÀO MÁY!",
-                Description = "Mở khóa chế độ xây dựng Băng Chuyền Tự Do [Phím G]! Tự nối đường bằng phẳng & đoạn dốc từ đống 120K hộp → Máy Tự Động Bóc → Phễu Máy Ép Thủy Lực theo đúng ý bạn! Chuột Phải để tháo lắp lại miễn phí.",
+                Description = "Mở khóa chế độ xây dựng Băng Chuyền Tự Do [Phím G]! Tự nối đường bằng phẳng & đoạn dốc từ đống 30K hộp → Máy Tự Động Bóc → Phễu Máy Ép Thủy Lực theo đúng ý bạn! Chuột Phải để tháo lắp lại miễn phí.",
                 LevelCosts = new[] { 120, 300, 660 },
                 LevelLabels = new[] { "10 Đoạn Băng Chuyền (Tốc 4.6)", "22 Đoạn Băng Chuyền (Tốc 6.8)", "42 Đoạn Băng Chuyền Siêu Tốc" },
                 RequiredForLayerSlot = -1
@@ -353,8 +353,8 @@ namespace UnboxIt
                 DeliveryMode = ShopItemDeliveryMode.FixedMachine,
                 LinkedTool = ToolId.BareHands,
                 DisplayName = "Robot Bốc Vác Tự Động (1→3 Con)",
-                SpecialEffectTag = "TỰ RÚT HỘP TỪ 120K → CHỞ VÀO MÁY BÓC / BĂNG CHUYỀN & DỌN RÁC",
-                Description = "Triệu hồi đội Robot xe nâng tự hành: tự chạy ra đống 120.000 hộp rút hộp (làm đổ cả chồng thật!), chở thẳng vào Máy Tự Động Bóc hoặc Băng Chuyền bạn đặt, và tự dọn rác/vỏ rỗng sang Máy Ép!",
+                SpecialEffectTag = "TỰ RÚT HỘP TỪ 30K → CHỞ VÀO MÁY BÓC / BĂNG CHUYỀN & DỌN RÁC",
+                Description = "Triệu hồi đội Robot xe nâng tự hành: tự chạy ra đống 30.000 hộp rút hộp (làm đổ cả chồng thật!), chở thẳng vào Máy Tự Động Bóc hoặc Băng Chuyền bạn đặt, và tự dọn rác/vỏ rỗng sang Máy Ép!",
                 LevelCosts = new[] { 260, 560, 1080 },
                 LevelLabels = new[] { "1 Robot Bốc Vác", "2 Robot Bốc Vác (Chạy nhanh)", "3 Robot Bốc Vác Siêu Tốc" },
                 RequiredForLayerSlot = -1
@@ -366,8 +366,8 @@ namespace UnboxIt
                 DeliveryMode = ShopItemDeliveryMode.FixedMachine,
                 LinkedTool = ToolId.BareHands,
                 DisplayName = "Robot Bóc Hộp Săn Chìa Khóa (1→3 Con)",
-                SpecialEffectTag = "TỰ ĐỘNG BÓC HỘP TRONG 120K HỘP & HÚ CÒI KHI THẤY CHÌA KHÓA!",
-                Description = "Triệu hồi đội Robot thợ khui chuyên nghiệp: tự chạy ra đống 120.000 hộp, rút hộp & dùng tia cắt tự bóc hộ bạn kiếm tiền liên tục! Hễ bóc trúng CHIẾC CHÌA KHÓA VÀNG sẽ bắn cột sáng vàng & gọi bạn tới lấy ngay!",
+                SpecialEffectTag = "TỰ ĐỘNG BÓC HỘP TRONG 30K HỘP & HÚ CÒI KHI THẤY CHÌA KHÓA!",
+                Description = "Triệu hồi đội Robot thợ khui chuyên nghiệp: tự chạy ra đống 30.000 hộp, rút hộp & dùng tia cắt tự bóc hộ bạn kiếm tiền liên tục! Hễ bóc trúng CHIẾC CHÌA KHÓA VÀNG sẽ bắn cột sáng vàng & gọi bạn tới lấy ngay!",
                 LevelCosts = new[] { 340, 740, 1400 },
                 LevelLabels = new[] { "1 Robot Bóc Hộ (3.0s/hộp)", "2 Robot Bóc Hộ (2.0s/hộp)", "3 Robot Bóc Siêu Tốc (1.25s)" },
                 RequiredForLayerSlot = -1

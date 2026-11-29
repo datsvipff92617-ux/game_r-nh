@@ -267,7 +267,7 @@ namespace UnboxIt
                     }
                     else
                     {
-                        _radarStatusText.text = "RADAR DÒ CHÌA KHÓA\nĐang quét biển 120.000 hộp hàng...";
+                        _radarStatusText.text = "RADAR DÒ CHÌA KHÓA\nĐang quét biển 30.000 hộp hàng...";
                     }
                 }
             }
@@ -306,7 +306,7 @@ namespace UnboxIt
             }
             else
             {
-                _mainMenuPbText.text = "Chưa có kỷ lục — Hãy tìm CHIẾC CHÌA KHÓA VÀNG trong 120.000 hộp hàng để mở Cửa Thoát Kho!";
+                _mainMenuPbText.text = "Chưa có kỷ lục — Hãy tìm CHIẾC CHÌA KHÓA VÀNG trong 30.000 hộp hàng để mở Cửa Thoát Kho!";
             }
         }
 

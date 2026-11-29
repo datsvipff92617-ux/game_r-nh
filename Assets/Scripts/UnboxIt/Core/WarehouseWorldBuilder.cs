@@ -23,50 +23,49 @@ namespace UnboxIt
             float h = GameBalanceConfig.WarehouseHeight;
 
             Material floorMat = ProceduralMaterialLibrary.GetWarehouseFloorMaterial();
-            floorMat.SetTextureScale("_BaseMap", new Vector2(44f, 54f));
+            floorMat.SetTextureScale("_BaseMap", new Vector2(26f, 38f));
             Material wallMat = ProceduralMaterialLibrary.GetWarehouseWallMaterial();
-            wallMat.SetTextureScale("_BaseMap", new Vector2(32f, 5f));
+            wallMat.SetTextureScale("_BaseMap", new Vector2(22f, 4.5f));
             Material steelDark = ProceduralMaterialLibrary.GetSolid("WarehouseSteelDark", new Color(0.16f, 0.19f, 0.23f), 0.45f, 0.72f);
             Material lampBulbMat = ProceduralMaterialLibrary.GetSolid("WarmLampBulb", new Color(1f, 0.94f, 0.82f), 0.85f, 0f, new Color(2.2f, 1.9f, 1.35f));
 
-            // 1. Sàn bê tông siêu đại 112m x 135m & Trần nhà kho 18m
+            // 1. Sàn bê tông 62m x 94m & Trần nhà kho 16m
             MakeStaticBox("WarehouseFloor", new Vector3(0f, -0.25f, midZ), new Vector3(totalW, 0.5f, totalD), floorMat, envRoot.transform, true);
             MakeStaticBox("WarehouseCeiling", new Vector3(0f, h + 0.25f, midZ), new Vector3(totalW, 0.5f, totalD), steelDark, envRoot.transform, true);
 
-            // 2. 4 Tường bao kín nhà kho siêu đại
+            // 2. 4 Tường bao kín nhà kho
             MakeStaticBox("WallNorth", new Vector3(0f, h * 0.5f, maxZ), new Vector3(totalW, h, 0.8f), wallMat, envRoot.transform, true);
             MakeStaticBox("WallSouth", new Vector3(0f, h * 0.5f, minZ), new Vector3(totalW, h, 0.8f), wallMat, envRoot.transform, true);
             MakeStaticBox("WallWest", new Vector3(-hw, h * 0.5f, midZ), new Vector3(0.8f, h, totalD), wallMat, envRoot.transform, true);
             MakeStaticBox("WallEast", new Vector3(hw, h * 0.5f, midZ), new Vector3(0.8f, h, totalD), wallMat, envRoot.transform, true);
 
-            // Marker phiên bản nhà kho siêu đại 120.000 hộp để tự động nâng cấp Scene cũ khi Play!
-            GameObject versionMarker = new GameObject("WarehouseMega120KV5");
+            // Marker phiên bản nhà kho 30.000 hộp (62m x 94m x 16m) để tự động nâng cấp Scene cũ khi Play!
+            GameObject versionMarker = new GameObject("WarehouseMega30KV6");
             versionMarker.transform.SetParent(envRoot.transform, false);
 
-            // 3. Hệ thống đèn trần công nghiệp dọc khu làm việc & phía trên biển 120.000 hộp
+            // 3. Hệ thống đèn trần công nghiệp dọc khu làm việc & phía trên biển 30.000 hộp
             Vector3[] lampPositions =
             {
                 // Khu vực làm việc phía trước
-                new Vector3(0f, h - 1.2f, -10.0f),
-                new Vector3(-13.0f, h - 1.2f, -2.0f),
-                new Vector3(13.0f, h - 1.2f, -2.0f),
-                // Dãy đèn chiếu sáng biển 120.000 hộp hàng trải dài sâu 100m
-                new Vector3(0f, h - 1.2f, 12.0f),
-                new Vector3(-28.0f, h - 1.2f, 18.0f),
-                new Vector3(28.0f, h - 1.2f, 18.0f),
-                new Vector3(0f, h - 1.2f, 46.0f),
-                new Vector3(-28.0f, h - 1.2f, 52.0f),
-                new Vector3(28.0f, h - 1.2f, 52.0f),
-                new Vector3(0f, h - 1.2f, 86.0f)
+                new Vector3(0f, h - 1.1f, -10.0f),
+                new Vector3(-13.0f, h - 1.1f, -2.0f),
+                new Vector3(13.0f, h - 1.1f, -2.0f),
+                // Dãy đèn chiếu sáng biển 30.000 hộp hàng trải dài sâu 60m
+                new Vector3(0f, h - 1.1f, 12.0f),
+                new Vector3(-16.0f, h - 1.1f, 20.0f),
+                new Vector3(16.0f, h - 1.1f, 20.0f),
+                new Vector3(0f, h - 1.1f, 36.0f),
+                new Vector3(-16.0f, h - 1.1f, 48.0f),
+                new Vector3(16.0f, h - 1.1f, 48.0f),
+                new Vector3(0f, h - 1.1f, 58.0f)
             };
 
             for (int i = 0; i < lampPositions.Length; i++)
             {
                 Vector3 lp = lampPositions[i];
-                ProceduralMeshFactory.CreateBeveledBox($"LampHousing_{i}", lp + new Vector3(0f, 0.25f, 0f), new Vector3(3.4f, 0.26f, 1.4f), steelDark, envRoot.transform);
-                ProceduralMeshFactory.CreateBeveledBox($"LampGlow_{i}", lp, new Vector3(3.0f, 0.12f, 1.1f), lampBulbMat, envRoot.transform);
+                ProceduralMeshFactory.CreateBeveledBox($"LampHousing_{i}", lp + new Vector3(0f, 0.25f, 0f), new Vector3(3.2f, 0.24f, 1.3f), steelDark, envRoot.transform);
+                ProceduralMeshFactory.CreateBeveledBox($"LampGlow_{i}", lp, new Vector3(2.8f, 0.12f, 1.0f), lampBulbMat, envRoot.transform);
 
-                // Chỉ đặt 6 nguồn sáng PointLight chính để tối ưu GPU trong URP (tối đa 8 additional lights/object)
                 if (i < 4 || i == 6 || i == 9)
                 {
                     GameObject lightGo = new GameObject($"WarehouseLight_{i}");
@@ -75,20 +74,20 @@ namespace UnboxIt
                     Light l = lightGo.AddComponent<Light>();
                     l.type = LightType.Point;
                     l.color = i < 3 ? new Color(1f, 0.95f, 0.88f) : new Color(0.92f, 0.96f, 1f);
-                    l.range = i >= 3 ? 62f : 38f;
-                    l.intensity = i == 3 ? 58f : (i >= 4 ? 52f : 34f);
+                    l.range = i >= 3 ? 52f : 36f;
+                    l.intensity = i == 3 ? 50f : (i >= 4 ? 46f : 32f);
                     l.shadows = LightShadows.None;
                 }
             }
 
-            // Sương mù chiều sâu tinh tế để dãy 100 hàng sâu 120.000 hộp có độ hút mắt khổng lồ
+            // Sương mù chiều sâu tinh tế ôm trọn 60 hàng sâu 30.000 hộp
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.42f, 0.45f, 0.50f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.14f, 0.17f, 0.21f);
-            RenderSettings.fogStartDistance = 42f;
-            RenderSettings.fogEndDistance = 148f;
+            RenderSettings.fogStartDistance = 28f;
+            RenderSettings.fogEndDistance = 104f;
 
             // Ánh sáng Directional nghiêng góc rõ khối giúp từng chiếc hộp trong 120.000 hộp nổi khối tách bạch!
             Light[] existingLights = Object.FindObjectsByType<Light>();
